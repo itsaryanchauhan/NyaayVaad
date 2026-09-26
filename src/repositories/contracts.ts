@@ -225,6 +225,10 @@ export interface LegalDocumentRepository {
     researchAttemptId: string;
     limit: number;
   }): Promise<LegalDocumentRecord[]>;
+  linkCorpusSelection(input: {
+    claim: ResearchClaim;
+    evidence: RetrievedEvidence[];
+  }): Promise<number>;
   markIngestionFailed(documentId: string): Promise<void>;
 }
 
@@ -309,6 +313,10 @@ export interface VectorRepository {
   retrieveForCase(input: {
     userId: string;
     caseId: string;
+    queryEmbedding: number[];
+    topK: number;
+  }): Promise<RetrievedEvidence[]>;
+  retrievePublicCorpus(input: {
     queryEmbedding: number[];
     topK: number;
   }): Promise<RetrievedEvidence[]>;

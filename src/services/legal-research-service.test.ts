@@ -138,6 +138,7 @@ function createFixture(options: {
     selectCandidates: vi.fn(async () => options.partialFetchFailure
       ? [document, secondDocument]
       : [document]),
+    linkCorpusSelection: vi.fn(async () => 1),
     markIngestionFailed: vi.fn(async () => undefined),
   } satisfies LegalDocumentRepository;
   const provider: LegalSearchProvider = {
@@ -180,6 +181,7 @@ function createFixture(options: {
   const vectors = {
     replaceChunks: vi.fn(async () => undefined),
     retrieveForCase: vi.fn(async () => [evidence]),
+    retrievePublicCorpus: vi.fn(async () => [evidence]),
   } satisfies VectorRepository;
   const service = new LegalResearchService({
     jobs: jobService,

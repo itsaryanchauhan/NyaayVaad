@@ -5,6 +5,7 @@ import {
   LegalSourceProvider,
 } from "@/generated/prisma/enums";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { AppError } from "@/domain/errors";
 import { mergeCanonicalMetadata } from "@/legal/documents/canonical-document";
 import { getPrisma } from "@/lib/db/prisma";
 import type {
@@ -257,6 +258,91 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
         });
       }
       return candidates.map(({ document }) => document);
+    });
+  }
+
+  async linkCorpusSelection(
+    input: Parameters<LegalDocumentRepository["linkCorpusSelection"]>[0],
+  ): Promise<number> {
+    return this.prisma.$transaction(async (transaction) => {
+      const liveClaim = await transaction.researchJob.findFirst({
+        where: {
+          id: input.claim.job.id,
+          caseId: input.claim.job.caseId,
+          userId: input.claim.job.userId,
+          status: "RUNNING",
+          leaseToken: input.claim.leaseToken,
+          attemptHistory: {
+            some: { id: input.claim.attemptId, status: "RUNNING" },
+          },
+        },
+        select: { id: true },
+      });
+      if (!liveClaim) {
+        throw new AppError(
+          "RESEARCH_LEASE_LOST",
+          "The research lease was lost.",
+          409,
+          true,
+        );
+      }
+
+      const bestScores = new Map<string, number>();
+      for (const item of input.evidence) {
+        bestScores.set(
+          item.documentId,
+          Math.max(bestScores.get(item.documentId) ?? Number.NEGATIVE_INFINITY, item.semanticScore),
+        );
+      }
+      const documentIds = [...bestScores.keys()];
+      const eligible = documentIds.length === 0 ? [] : await transaction.legalDocument.findMany({
+        where: {
+          id: { in: documentIds },
+          visibility: LegalDocumentVisibility.PUBLIC,
+          ingestionStatus: LegalDocumentIngestionStatus.INGESTED,
+        },
+        select: { id: true },
+      });
+      if (eligible.length !== documentIds.length) {
+        throw new AppError(
+          "NOT_FOUND",
+          "One or more corpus documents are no longer available.",
+          409,
+          true,
+        );
+      }
+
+      await transaction.caseLegalDocument.updateMany({
+        where: {
+          caseId: input.claim.job.caseId,
+          researchJobId: input.claim.job.id,
+        },
+        data: { selected: false },
+      });
+      for (const documentId of documentIds) {
+        const data = {
+          researchJobId: input.claim.job.id,
+          selected: true,
+          bestSearchRank: null,
+          matchedQueryCount: 0,
+          retrievalScore: bestScores.get(documentId)!,
+        };
+        await transaction.caseLegalDocument.upsert({
+          where: {
+            caseId_documentId: {
+              caseId: input.claim.job.caseId,
+              documentId,
+            },
+          },
+          create: {
+            caseId: input.claim.job.caseId,
+            documentId,
+            ...data,
+          },
+          update: data,
+        });
+      }
+      return documentIds.length;
     });
   }
 

@@ -32,6 +32,12 @@ function vectorLiteral(vector: number[]) {
   return `[${vector.join(",")}]`;
 }
 
+function validateTopK(topK: number) {
+  if (!Number.isInteger(topK) || topK < 1 || topK > 50) {
+    throw new AppError("INVALID_INPUT", "The retrieval limit is invalid.", 400);
+  }
+}
+
 export class PrismaVectorRepository implements VectorRepository {
   constructor(private readonly prisma: PrismaClient = getPrisma()) {}
 
@@ -122,9 +128,7 @@ export class PrismaVectorRepository implements VectorRepository {
     topK: number;
   }): Promise<RetrievedEvidence[]> {
     const embedding = vectorLiteral(input.queryEmbedding);
-    if (!Number.isInteger(input.topK) || input.topK < 1 || input.topK > 50) {
-      throw new AppError("INVALID_INPUT", "The retrieval limit is invalid.", 400);
-    }
+    validateTopK(input.topK);
     return this.prisma.$queryRaw<RetrievedEvidence[]>`
       SELECT
         c."id" AS "chunkId",
@@ -153,6 +157,43 @@ export class PrismaVectorRepository implements VectorRepository {
         AND owned_case."userId" = ${input.userId}::uuid
         AND cd."selected" = true
         AND d."visibility" = 'PUBLIC'::"LegalDocumentVisibility"
+        AND d."ingestionStatus" = 'INGESTED'::"LegalDocumentIngestionStatus"
+        AND c."active" = true
+        AND c."embedding" IS NOT NULL
+      ORDER BY c."embedding" <=> ${embedding}::vector, c."id" ASC
+      LIMIT ${input.topK}
+    `;
+  }
+
+  async retrievePublicCorpus(input: {
+    queryEmbedding: number[];
+    topK: number;
+  }): Promise<RetrievedEvidence[]> {
+    const embedding = vectorLiteral(input.queryEmbedding);
+    validateTopK(input.topK);
+    return this.prisma.$queryRaw<RetrievedEvidence[]>`
+      SELECT
+        c."id" AS "chunkId",
+        d."id" AS "documentId",
+        c."content",
+        (1 - (c."embedding" <=> ${embedding}::vector))::double precision AS "semanticScore",
+        d."sourceProvider"::text AS "sourceProvider",
+        d."providerDocumentId",
+        d."canonicalUrl",
+        d."title",
+        d."court",
+        d."decisionDate",
+        d."citation",
+        d."caseNumber",
+        c."chunkIndex",
+        c."heading",
+        c."charStart",
+        c."charEnd",
+        c."paragraphStart",
+        c."paragraphEnd"
+      FROM "LegalDocumentChunk" c
+      INNER JOIN "LegalDocument" d ON d."id" = c."documentId"
+      WHERE d."visibility" = 'PUBLIC'::"LegalDocumentVisibility"
         AND d."ingestionStatus" = 'INGESTED'::"LegalDocumentIngestionStatus"
         AND c."active" = true
         AND c."embedding" IS NOT NULL

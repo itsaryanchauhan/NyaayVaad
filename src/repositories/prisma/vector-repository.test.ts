@@ -65,4 +65,36 @@ describe("PrismaVectorRepository vector validation", () => {
 
     expect(queryRaw).toHaveBeenCalledOnce();
   });
+
+  it("retrieves only active public ingested chunks from the shared corpus", async () => {
+    const queryRaw = vi.fn(async (strings: TemplateStringsArray) => {
+      const sql = strings.join("?");
+      expect(sql).toContain('d."visibility" = \'PUBLIC\'');
+      expect(sql).toContain('d."ingestionStatus" = \'INGESTED\'');
+      expect(sql).toContain('c."active" = true');
+      expect(sql).not.toContain('INNER JOIN "CaseLegalDocument"');
+      return [];
+    });
+    const repository = new PrismaVectorRepository({ $queryRaw: queryRaw } as never);
+
+    await repository.retrievePublicCorpus({
+      queryEmbedding: Array.from({ length: 384 }, () => 0.1),
+      topK: 12,
+    });
+
+    expect(queryRaw).toHaveBeenCalledOnce();
+  });
+
+  it("rejects malformed global corpus queries before database access", async () => {
+    const repository = new PrismaVectorRepository(untouchedPrisma as never);
+
+    await expect(repository.retrievePublicCorpus({
+      queryEmbedding: [1, 2, 3],
+      topK: 5,
+    })).rejects.toMatchObject({ code: "EMBEDDING_INVALID" });
+    await expect(repository.retrievePublicCorpus({
+      queryEmbedding: Array.from({ length: 384 }, () => 0.1),
+      topK: 0,
+    })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
 });
