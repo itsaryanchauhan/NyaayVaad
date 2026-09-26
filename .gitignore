@@ -10,3 +10,4 @@ npm-debug.log*
 .vercel/
 .DS_Store
 .worktrees/
+/corpus-private/
