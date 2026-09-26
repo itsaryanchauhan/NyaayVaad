@@ -1,0 +1,56 @@
+export type AppErrorCode =
+  | "UNAUTHENTICATED"
+  | "NOT_FOUND"
+  | "INVALID_INPUT"
+  | "CASE_NOT_READY"
+  | "RESEARCH_CONFLICT"
+  | "RESEARCH_LEASE_LOST"
+  | "REPORT_CONFLICT"
+  | "REPORT_LEASE_LOST"
+  | "VERIFICATION_FAILED"
+  | "EMBEDDING_INVALID"
+  | "PROVIDER_RATE_LIMITED"
+  | "PROVIDER_TIMEOUT"
+  | "PROVIDER_AUTHENTICATION"
+  | "PROVIDER_MALFORMED_RESPONSE"
+  | "PROVIDER_FAILURE"
+  | "DATABASE_FAILURE"
+  | "INTERNAL_ERROR";
+
+export class AppError extends Error {
+  constructor(
+    public readonly code: AppErrorCode,
+    message: string,
+    public readonly status: number,
+    public readonly retryable = false,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "AppError";
+  }
+}
+
+export interface SafeError {
+  code: AppErrorCode;
+  message: string;
+  retryable: boolean;
+  status: number;
+}
+
+export function toSafeError(error: unknown): SafeError {
+  if (error instanceof AppError) {
+    return {
+      code: error.code,
+      message: error.message,
+      retryable: error.retryable,
+      status: error.status,
+    };
+  }
+
+  return {
+    code: "INTERNAL_ERROR",
+    message: "Something went wrong. Please try again.",
+    retryable: true,
+    status: 500,
+  };
+}

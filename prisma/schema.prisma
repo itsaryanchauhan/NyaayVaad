@@ -1,0 +1,546 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CaseStatus {
+  INTAKE
+  READY_FOR_RESEARCH
+  RESEARCHING
+  RESEARCH_COMPLETE
+  RESEARCH_FAILED
+  GENERATING_REPORT
+  REPORT_COMPLETE
+  REPORT_FAILED
+}
+
+enum ReportJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ReportAttemptStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ReportStage {
+  QUEUED
+  EVIDENCE_PREPARATION
+  GENERATION
+  VERIFICATION
+  REPAIR
+  COMPLETED
+}
+
+enum ReportClaimBasis {
+  CASE_PROFILE
+  LEGAL_AUTHORITY
+  SYNTHESIS
+}
+
+enum ReportVerificationStatus {
+  SUPPORTED
+  PARTIALLY_SUPPORTED
+  UNSUPPORTED
+  INVALID_REFERENCE
+}
+
+enum ReportSectionKey {
+  CASE_OVERVIEW
+  FACTS
+  LEGAL_ISSUES
+  APPLICABLE_LAW
+  PRECEDENTS
+  ANALYSIS
+  NEXT_STEPS
+  LIMITATIONS
+}
+
+enum ReportBlockKind {
+  PARAGRAPH
+  BULLET
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ResearchJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ResearchAttemptStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ResearchStage {
+  QUEUED
+  QUERY_GENERATION
+  SEARCH
+  DOCUMENT_FETCH
+  NORMALIZATION
+  EMBEDDING
+  RETRIEVAL
+  COMPLETED
+}
+
+enum LegalSourceProvider {
+  INDIAN_KANOON
+}
+
+enum LegalDocumentVisibility {
+  PUBLIC
+  RESTRICTED
+  UNKNOWN
+}
+
+enum LegalProceedingStatus {
+  DECIDED
+  ONGOING
+  UNKNOWN
+}
+
+enum LegalDocumentIngestionStatus {
+  DISCOVERED
+  INGESTED
+  FAILED
+}
+
+model Profile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  name           String
+  onboardingDone Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([userId])
+}
+
+model Case {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @db.Uuid
+  title     String
+  status    CaseStatus  @default(INTAKE)
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @db.Timestamptz(6)
+  profile   CaseProfile?
+  messages  Message[]
+  summary   ConversationSummary?
+  researchJob   ResearchJob?
+  legalDocuments CaseLegalDocument[]
+  researchResult ResearchResult?
+  reportJob      ReportJob?
+  reports        LegalReport[]
+
+  @@index([userId, updatedAt])
+}
+
+model CaseProfile {
+  id                       String   @id @default(uuid()) @db.Uuid
+  caseId                   String   @unique @db.Uuid
+  issue                    String?
+  jurisdiction             String?
+  facts                    String?
+  desiredOutcome           String?
+  issueConfidence          Float    @default(0)
+  jurisdictionConfidence   Float    @default(0)
+  factsConfidence          Float    @default(0)
+  desiredOutcomeConfidence Float    @default(0)
+  completenessScore        Float    @default(0)
+  createdAt                DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(6)
+  case                     Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+}
+
+model Message {
+  id            String      @id @default(uuid()) @db.Uuid
+  caseId        String      @db.Uuid
+  role          MessageRole
+  content       String
+  provider      String?
+  model         String?
+  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
+  case          Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  summaryMarker ConversationSummary[] @relation("SummaryCheckpoint")
+
+  @@index([caseId, createdAt, id])
+}
+
+model ConversationSummary {
+  id                       String   @id @default(uuid()) @db.Uuid
+  caseId                   String   @unique @db.Uuid
+  summary                  String
+  summarizedUntilMessageId String?  @db.Uuid
+  createdAt                DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime @updatedAt @db.Timestamptz(6)
+  case                     Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  summarizedUntilMessage   Message? @relation("SummaryCheckpoint", fields: [summarizedUntilMessageId], references: [id], onDelete: SetNull)
+
+  @@index([summarizedUntilMessageId])
+}
+
+model ResearchJob {
+  id             String            @id @default(uuid()) @db.Uuid
+  caseId         String            @unique @db.Uuid
+  userId         String            @db.Uuid
+  status         ResearchJobStatus @default(PENDING)
+  attempts       Int               @default(0)
+  stage          ResearchStage     @default(QUEUED)
+  errorCategory  String?
+  errorMessage   String?
+  leaseToken     String?           @db.Uuid
+  leaseExpiresAt DateTime?         @db.Timestamptz(6)
+  startedAt      DateTime?         @db.Timestamptz(6)
+  completedAt    DateTime?         @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(6)
+  case           Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  attemptHistory ResearchAttempt[]
+  caseDocuments  CaseLegalDocument[]
+  result         ResearchResult?
+
+  @@index([userId, status])
+  @@index([status, leaseExpiresAt])
+}
+
+model ResearchAttempt {
+  id             String                @id @default(uuid()) @db.Uuid
+  researchJobId  String                @db.Uuid
+  attemptNumber  Int
+  status         ResearchAttemptStatus @default(RUNNING)
+  stage          ResearchStage         @default(QUERY_GENERATION)
+  errorCategory  String?
+  errorMessage   String?
+  keywords       String[]              @default([])
+  statutes       String[]              @default([])
+  startedAt      DateTime              @default(now()) @db.Timestamptz(6)
+  completedAt    DateTime?             @db.Timestamptz(6)
+  createdAt      DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @db.Timestamptz(6)
+  researchJob    ResearchJob           @relation(fields: [researchJobId], references: [id], onDelete: Cascade)
+  queries        ResearchQuery[]
+
+  @@unique([researchJobId, attemptNumber])
+  @@index([researchJobId, status])
+}
+
+model ResearchQuery {
+  id                String                  @id @default(uuid()) @db.Uuid
+  researchAttemptId String                  @db.Uuid
+  position          Int
+  query             String
+  purpose           String
+  createdAt         DateTime                @default(now()) @db.Timestamptz(6)
+  researchAttempt   ResearchAttempt         @relation(fields: [researchAttemptId], references: [id], onDelete: Cascade)
+  documents         ResearchQueryDocument[]
+
+  @@unique([researchAttemptId, position])
+  @@index([researchAttemptId])
+}
+
+model LegalDocument {
+  id                 String                       @id @default(uuid()) @db.Uuid
+  sourceProvider     LegalSourceProvider
+  providerDocumentId String
+  canonicalUrl       String
+  visibility         LegalDocumentVisibility      @default(UNKNOWN)
+  proceedingStatus   LegalProceedingStatus        @default(UNKNOWN)
+  ingestionStatus    LegalDocumentIngestionStatus @default(DISCOVERED)
+  title              String
+  court              String?
+  decisionDate       DateTime?                    @db.Date
+  citation           String?
+  caseNumber         String?
+  judges             String[]                     @default([])
+  statutes           String[]                     @default([])
+  rawContent         String?
+  normalizedContent  String?
+  contentHash        String?
+  ingestedAt         DateTime?                    @db.Timestamptz(6)
+  createdAt          DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime                     @updatedAt @db.Timestamptz(6)
+  caseLinks          CaseLegalDocument[]
+  queryHits          ResearchQueryDocument[]
+  chunks             LegalDocumentChunk[]
+
+  @@unique([sourceProvider, providerDocumentId])
+  @@index([contentHash])
+  @@index([visibility, ingestionStatus])
+}
+
+model CaseLegalDocument {
+  id                String        @id @default(uuid()) @db.Uuid
+  caseId            String        @db.Uuid
+  documentId        String        @db.Uuid
+  researchJobId     String        @db.Uuid
+  selected          Boolean       @default(false)
+  bestSearchRank    Int?
+  matchedQueryCount Int           @default(0)
+  retrievalScore    Float?
+  createdAt         DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(6)
+  case              Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  document          LegalDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  researchJob       ResearchJob   @relation(fields: [researchJobId], references: [id], onDelete: Cascade)
+
+  @@unique([caseId, documentId])
+  @@index([researchJobId, selected])
+  @@index([documentId])
+}
+
+model ResearchQueryDocument {
+  id              String        @id @default(uuid()) @db.Uuid
+  researchQueryId String        @db.Uuid
+  documentId      String        @db.Uuid
+  rank            Int
+  snippet         String?
+  createdAt       DateTime      @default(now()) @db.Timestamptz(6)
+  researchQuery   ResearchQuery @relation(fields: [researchQueryId], references: [id], onDelete: Cascade)
+  document        LegalDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([researchQueryId, documentId])
+  @@index([documentId])
+}
+
+model LegalDocumentChunk {
+  id                  String        @id @default(uuid()) @db.Uuid
+  documentId          String        @db.Uuid
+  documentContentHash String
+  chunkIndex          Int
+  content             String
+  contentHash         String
+  active              Boolean       @default(true)
+  charStart           Int
+  charEnd             Int
+  paragraphStart      Int
+  paragraphEnd        Int
+  heading             String?
+  embeddingModel      String
+  embedding           Unsupported("vector(384)")?
+  createdAt           DateTime      @default(now()) @db.Timestamptz(6)
+  document            LegalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  evidence            ResearchEvidence[]
+
+  @@unique([documentId, documentContentHash, chunkIndex])
+  @@unique([documentId, documentContentHash, contentHash])
+  @@index([documentId, active])
+}
+
+model ResearchResult {
+  id                     String             @id @default(uuid()) @db.Uuid
+  researchJobId          String             @unique @db.Uuid
+  caseId                 String             @unique @db.Uuid
+  queryCount             Int
+  candidateDocumentCount Int
+  selectedDocumentCount Int
+  evidenceCount          Int
+  keywords               String[]           @default([])
+  statutes               String[]           @default([])
+  completedAt            DateTime           @default(now()) @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(6)
+  researchJob            ResearchJob        @relation(fields: [researchJobId], references: [id], onDelete: Cascade)
+  case                   Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  evidence               ResearchEvidence[]
+  reportAttempts         ReportAttempt[]
+  reports                LegalReport[]
+}
+
+model ResearchEvidence {
+  id               String             @id @default(uuid()) @db.Uuid
+  researchResultId String             @db.Uuid
+  chunkId          String             @db.Uuid
+  rank             Int
+  semanticScore    Float
+  createdAt        DateTime           @default(now()) @db.Timestamptz(6)
+  researchResult   ResearchResult     @relation(fields: [researchResultId], references: [id], onDelete: Cascade)
+  chunk            LegalDocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Restrict)
+  reportSnapshots  ReportAttemptEvidence[]
+  reportCitations  ReportCitation[]
+
+  @@unique([researchResultId, chunkId])
+  @@unique([researchResultId, rank])
+  @@index([chunkId])
+}
+
+model ReportJob {
+  id             String          @id @default(uuid()) @db.Uuid
+  caseId         String          @unique @db.Uuid
+  userId         String          @db.Uuid
+  status         ReportJobStatus @default(PENDING)
+  attempts       Int             @default(0)
+  stage          ReportStage     @default(QUEUED)
+  errorCategory  String?
+  errorMessage   String?
+  leaseToken     String?         @db.Uuid
+  leaseExpiresAt DateTime?       @db.Timestamptz(6)
+  startedAt      DateTime?       @db.Timestamptz(6)
+  completedAt    DateTime?       @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
+  case           Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  attemptHistory ReportAttempt[]
+
+  @@index([userId, status])
+  @@index([status, leaseExpiresAt])
+}
+
+model ReportAttempt {
+  id                   String              @id @default(uuid()) @db.Uuid
+  reportJobId          String              @db.Uuid
+  researchResultId     String              @db.Uuid
+  attemptNumber        Int
+  status               ReportAttemptStatus @default(RUNNING)
+  stage                ReportStage         @default(EVIDENCE_PREPARATION)
+  provider             String
+  model                String
+  verificationModel    String
+  caseProfileHash      String
+  evidenceSnapshotHash String?
+  inputTokens          Int?
+  outputTokens         Int?
+  errorCategory        String?
+  errorMessage         String?
+  startedAt            DateTime            @default(now()) @db.Timestamptz(6)
+  completedAt          DateTime?           @db.Timestamptz(6)
+  createdAt            DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime            @updatedAt @db.Timestamptz(6)
+  reportJob            ReportJob           @relation(fields: [reportJobId], references: [id], onDelete: Cascade)
+  researchResult       ResearchResult      @relation(fields: [researchResultId], references: [id], onDelete: Cascade)
+  evidenceSnapshot     ReportAttemptEvidence[]
+  report               LegalReport?
+
+  @@unique([reportJobId, attemptNumber])
+  @@index([reportJobId, status])
+  @@index([researchResultId])
+}
+
+model ReportAttemptEvidence {
+  id                 String             @id @default(uuid()) @db.Uuid
+  reportAttemptId    String             @db.Uuid
+  researchEvidenceId String             @db.Uuid
+  evidenceKey        String
+  position           Int
+  characterCount     Int
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+  reportAttempt      ReportAttempt      @relation(fields: [reportAttemptId], references: [id], onDelete: Cascade)
+  researchEvidence   ResearchEvidence   @relation(fields: [researchEvidenceId], references: [id], onDelete: NoAction)
+  citations          ReportCitation[]
+
+  @@unique([reportAttemptId, evidenceKey])
+  @@unique([reportAttemptId, researchEvidenceId])
+  @@unique([reportAttemptId, position])
+  @@index([researchEvidenceId])
+}
+
+model LegalReport {
+  id                   String          @id @default(uuid()) @db.Uuid
+  caseId               String          @db.Uuid
+  researchResultId     String          @db.Uuid
+  reportAttemptId      String          @unique @db.Uuid
+  version              Int
+  isCurrent            Boolean         @default(false)
+  title                String
+  caseProfileHash      String
+  evidenceSnapshotHash String
+  promptVersion        String
+  rendererVersion      String
+  createdAt            DateTime        @default(now()) @db.Timestamptz(6)
+  case                 Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  researchResult       ResearchResult  @relation(fields: [researchResultId], references: [id], onDelete: Cascade)
+  reportAttempt        ReportAttempt   @relation(fields: [reportAttemptId], references: [id], onDelete: Cascade)
+  sections             ReportSection[]
+  claims               ReportClaim[]
+
+  @@unique([caseId, version])
+  @@index([caseId, isCurrent])
+  @@index([researchResultId])
+}
+
+model ReportSection {
+  id        String           @id @default(uuid()) @db.Uuid
+  reportId  String           @db.Uuid
+  position  Int
+  key       ReportSectionKey
+  heading   String
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+  report    LegalReport      @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  blocks    ReportContentBlock[]
+
+  @@unique([reportId, position])
+  @@unique([reportId, key])
+}
+
+model ReportContentBlock {
+  id        String          @id @default(uuid()) @db.Uuid
+  sectionId String          @db.Uuid
+  position  Int
+  kind      ReportBlockKind
+  text      String
+  createdAt DateTime        @default(now()) @db.Timestamptz(6)
+  section   ReportSection   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  claims    ReportBlockClaim[]
+
+  @@unique([sectionId, position])
+}
+
+model ReportClaim {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  reportId           String                   @db.Uuid
+  providerClaimId    String
+  basis              ReportClaimBasis
+  text               String
+  critical           Boolean                  @default(false)
+  profileFields      String[]                 @default([])
+  quoteText          String?
+  quoteEvidenceKey   String?
+  verificationStatus ReportVerificationStatus
+  verificationReason String
+  createdAt          DateTime                 @default(now()) @db.Timestamptz(6)
+  report             LegalReport              @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  blocks             ReportBlockClaim[]
+  citations          ReportCitation[]
+
+  @@unique([reportId, providerClaimId])
+  @@index([reportId, verificationStatus])
+}
+
+model ReportBlockClaim {
+  blockId String             @db.Uuid
+  claimId String             @db.Uuid
+  block   ReportContentBlock @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  claim   ReportClaim        @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@id([blockId, claimId])
+  @@index([claimId])
+}
+
+model ReportCitation {
+  id                 String                @id @default(uuid()) @db.Uuid
+  claimId            String                @db.Uuid
+  reportAttemptId    String                @db.Uuid
+  researchEvidenceId String                @db.Uuid
+  evidenceKey        String
+  createdAt          DateTime              @default(now()) @db.Timestamptz(6)
+  claim              ReportClaim           @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  attemptEvidence    ReportAttemptEvidence @relation(fields: [reportAttemptId, researchEvidenceId], references: [reportAttemptId, researchEvidenceId], onDelete: NoAction)
+  researchEvidence   ResearchEvidence      @relation(fields: [researchEvidenceId], references: [id], onDelete: NoAction)
+
+  @@unique([claimId, researchEvidenceId])
+  @@index([reportAttemptId, researchEvidenceId])
+}

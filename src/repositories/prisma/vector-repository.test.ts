@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { PrismaVectorRepository } from "@/repositories/prisma/vector-repository";
+
+const untouchedPrisma = {
+  $transaction: async () => {
+    throw new Error("database should not be called for an invalid vector");
+  },
+  $queryRaw: async () => {
+    throw new Error("database should not be called for an invalid vector");
+  },
+};
+
+describe("PrismaVectorRepository vector validation", () => {
+  it("rejects malformed chunk embeddings before persistence", async () => {
+    const repository = new PrismaVectorRepository(untouchedPrisma as never);
+
+    await expect(repository.replaceChunks({
+      documentId: "11111111-1111-4111-8111-111111111111",
+      documentContentHash: "a".repeat(64),
+      rawContent: "<p>text</p>",
+      normalizedContent: "text",
+      chunks: [{
+        chunkIndex: 0,
+        content: "text",
+        contentHash: "b".repeat(64),
+        charStart: 0,
+        charEnd: 4,
+        paragraphStart: 0,
+        paragraphEnd: 0,
+        heading: null,
+        embeddingModel: "Xenova/bge-small-en-v1.5",
+        embedding: [1, 2, 3],
+      }],
+    })).rejects.toMatchObject({ code: "EMBEDDING_INVALID" });
+  });
+
+  it("rejects malformed query embeddings before retrieval", async () => {
+    const repository = new PrismaVectorRepository(untouchedPrisma as never);
+
+    await expect(repository.retrieveForCase({
+      userId: "22222222-2222-4222-8222-222222222222",
+      caseId: "33333333-3333-4333-8333-333333333333",
+      queryEmbedding: [1, 2, 3],
+      topK: 5,
+    })).rejects.toMatchObject({ code: "EMBEDDING_INVALID" });
+  });
+
+  it("scopes similarity retrieval to the owned case and explicitly public documents", async () => {
+    const queryRaw = vi.fn(async (strings: TemplateStringsArray) => {
+      const sql = strings.join("?");
+      expect(sql).toContain('owned_case."userId"');
+      expect(sql).toContain('d."visibility" = \'PUBLIC\'');
+      expect(sql).toContain('cd."selected" = true');
+      return [];
+    });
+    const repository = new PrismaVectorRepository({ $queryRaw: queryRaw } as never);
+
+    await repository.retrieveForCase({
+      userId: "22222222-2222-4222-8222-222222222222",
+      caseId: "33333333-3333-4333-8333-333333333333",
+      queryEmbedding: Array.from({ length: 384 }, () => 0.1),
+      topK: 5,
+    });
+
+    expect(queryRaw).toHaveBeenCalledOnce();
+  });
+});

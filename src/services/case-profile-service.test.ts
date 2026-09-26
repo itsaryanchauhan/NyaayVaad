@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+
+import type { StructuredProvider } from "@/ai/interfaces/structured-provider";
+import type { CaseProfileRecord, CaseRepository } from "@/repositories/contracts";
+import { CaseProfileService } from "@/services/case-profile-service";
+
+const profile: CaseProfileRecord = {
+  id: "11111111-1111-4111-8111-111111111111",
+  caseId: "22222222-2222-4222-8222-222222222222",
+  issue: "Wrongful termination",
+  issueConfidence: 0.9,
+  jurisdiction: null,
+  jurisdictionConfidence: 0,
+  facts: "The user says they were dismissed without notice.",
+  factsConfidence: 0.85,
+  desiredOutcome: "Compensation",
+  desiredOutcomeConfidence: 0.8,
+  completenessScore: 0.7,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+describe("CaseProfileService", () => {
+  it("fills missing state and marks a sufficiently complete case ready", async () => {
+    const statuses: string[] = [];
+    const repository = {
+      findOwnedById: async () => ({
+        id: profile.caseId,
+        userId: "user",
+        title: "Employment dispute",
+        status: "INTAKE",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        profile,
+      }),
+      updateProfileAndStatusOwned: async (
+        _userId: string,
+        _caseId: string,
+        next: CaseProfileRecord,
+        status: string,
+      ) => {
+        statuses.push(status);
+        return { ...profile, ...next };
+      },
+    } as unknown as CaseRepository;
+    const provider: StructuredProvider = {
+      generateStructured: async <T,>() =>
+        ({
+          issue: { value: null, confidence: 0 },
+          jurisdiction: { value: "Delhi", confidence: 0.96 },
+          facts: { value: null, confidence: 0 },
+          desiredOutcome: { value: null, confidence: 0 },
+          completeness: 0.9,
+        }) as T,
+    };
+    const service = new CaseProfileService(repository, provider, 0.8, 0.55);
+
+    const updated = await service.updateFromExchange("user", profile.caseId, {
+      user: "This happened in Delhi.",
+      assistant: "Thank you, that helps locate the matter.",
+    });
+
+    expect(updated.jurisdiction).toBe("Delhi");
+    expect(updated.completenessScore).toBeGreaterThanOrEqual(0.8);
+    expect(statuses).toEqual(["READY_FOR_RESEARCH"]);
+  });
+
+  it("does not persist anything when structured extraction fails", async () => {
+    let updates = 0;
+    const repository = {
+      findOwnedById: async () => ({
+        id: profile.caseId,
+        userId: "user",
+        title: "Employment dispute",
+        status: "INTAKE",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        profile,
+      }),
+      updateProfileAndStatusOwned: async () => {
+        updates += 1;
+        return profile;
+      },
+    } as unknown as CaseRepository;
+    const provider: StructuredProvider = {
+      generateStructured: async () => {
+        throw new Error("invalid model output");
+      },
+    };
+    const service = new CaseProfileService(repository, provider, 0.8, 0.55);
+
+    await expect(
+      service.updateFromExchange("user", profile.caseId, {
+        user: "New details",
+        assistant: "Thanks",
+      }),
+    ).rejects.toThrow();
+    expect(updates).toBe(0);
+  });
+
+  it("does not overwrite a completed research state during later chat extraction", async () => {
+    const statuses: string[] = [];
+    const repository = {
+      findOwnedById: async () => ({
+        id: profile.caseId,
+        userId: "user",
+        title: "Employment dispute",
+        status: "RESEARCH_COMPLETE",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        profile,
+      }),
+      getProfileOwned: async () => profile,
+      updateProfileAndStatusOwned: async (
+        _userId: string,
+        _caseId: string,
+        next: CaseProfileRecord,
+        status: string,
+      ) => {
+        statuses.push(status);
+        return { ...profile, ...next };
+      },
+    } as unknown as CaseRepository;
+    const provider: StructuredProvider = {
+      generateStructured: async <T,>() =>
+        ({
+          issue: { value: null, confidence: 0 },
+          jurisdiction: { value: "Delhi", confidence: 0.96 },
+          facts: { value: null, confidence: 0 },
+          desiredOutcome: { value: null, confidence: 0 },
+          completeness: 0.9,
+        }) as T,
+    };
+
+    await new CaseProfileService(repository, provider, 0.8, 0.55).updateFromExchange(
+      "user",
+      profile.caseId,
+      { user: "One more detail", assistant: "Noted" },
+    );
+
+    expect(statuses).toEqual(["RESEARCH_COMPLETE"]);
+  });
+});
