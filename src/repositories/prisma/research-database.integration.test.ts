@@ -261,6 +261,7 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       }),
     };
     const service = new LegalResearchService({
+      researchSourceMode: "live_indian_kanoon",
       jobs,
       research,
       queryGenerator: new ResearchQueryService(structured),

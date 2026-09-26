@@ -19,7 +19,13 @@ const serverEnvironmentSchema = z
     CASE_PROFILE_MERGE_CONFIDENCE_FLOOR: fraction.default(0.55),
     CONVERSATION_RECENT_MESSAGE_LIMIT: z.coerce.number().int().min(4).max(30).default(10),
     CONVERSATION_SUMMARY_TRIGGER: z.coerce.number().int().min(8).max(100).default(16),
-    INDIAN_KANOON_API_TOKEN: z.string().min(1),
+    RESEARCH_SOURCE_MODE: z
+      .enum(["preloaded_corpus", "live_indian_kanoon"])
+      .default("preloaded_corpus"),
+    INDIAN_KANOON_API_TOKEN: z.preprocess(
+      (value) => value === "" ? undefined : value,
+      z.string().min(1).optional(),
+    ),
     INDIAN_KANOON_API_BASE_URL: z
       .literal("https://api.indiankanoon.org")
       .default("https://api.indiankanoon.org"),
@@ -47,6 +53,16 @@ const serverEnvironmentSchema = z
     REPORT_MAX_REPAIR_ATTEMPTS: z.coerce.number().int().min(0).max(1).default(1),
   })
   .superRefine((environment, context) => {
+    if (
+      environment.RESEARCH_SOURCE_MODE === "live_indian_kanoon" &&
+      !environment.INDIAN_KANOON_API_TOKEN
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["INDIAN_KANOON_API_TOKEN"],
+        message: "Indian Kanoon API token is required in live research mode",
+      });
+    }
     if (
       environment.CONVERSATION_SUMMARY_TRIGGER <=
       environment.CONVERSATION_RECENT_MESSAGE_LIMIT

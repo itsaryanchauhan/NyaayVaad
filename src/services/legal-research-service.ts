@@ -12,7 +12,9 @@ import {
 import type {
   LegalDocumentRepository,
   ResearchClaim,
+  ResearchQueryRecord,
   ResearchRepository,
+  RetrievedEvidence,
   VectorRepository,
 } from "@/repositories/contracts";
 import type { ResearchJobService } from "@/services/research-job-service";
@@ -33,13 +35,20 @@ interface LegalResearchDependencies {
   jobs: Pick<ResearchJobService, "claimForRun" | "renewLease">;
   research: ResearchRepository;
   queryGenerator: Pick<ResearchQueryService, "generate">;
-  searchProvider: LegalSearchProvider;
+  researchSourceMode: "preloaded_corpus" | "live_indian_kanoon";
+  searchProvider?: LegalSearchProvider;
   legalDocuments: LegalDocumentRepository;
   embeddings: EmbeddingProvider;
   vectors: VectorRepository;
   config: LegalResearchConfig;
   logger?: ResearchLogger;
   now?: () => Date;
+}
+
+interface ResearchPathResult {
+  candidateDocumentCount: number;
+  selectedDocumentCount: number;
+  evidence: RetrievedEvidence[];
 }
 
 export type RunResearchResult =
@@ -53,6 +62,7 @@ function retrievalText(claim: ResearchClaim, plan: ResearchPlan) {
     profile.jurisdiction,
     profile.facts,
     profile.desiredOutcome,
+    ...plan.queries.map(({ query }) => query),
     ...plan.keywords,
     ...plan.statutes,
   ].filter((value): value is string => Boolean(value?.trim())).join("\n");
@@ -93,153 +103,22 @@ export class LegalResearchService {
         claim.conversationSummary,
       );
       const queries = await this.dependencies.research.recordQueries(claim, plan);
-
-      if (!(await this.renew(claim, "SEARCH"))) {
-        return { outcome: "LEASE_LOST" };
-      }
-      const discoveredIds = new Set<string>();
-      await mapWithConcurrency(
-        queries,
-        this.dependencies.config.searchConcurrency,
-        async (query) => {
-          const results = await this.dependencies.searchProvider.search({
-            query: query.query,
-            limit: this.dependencies.config.resultsPerQuery,
-          });
-          for (const [index, result] of results.entries()) {
-            const saved = await this.dependencies.legalDocuments.upsertSearchHit({
-              userId: claim.job.userId,
-              caseId: claim.job.caseId,
-              researchJobId: claim.job.id,
-              researchQueryId: query.id,
-              rank: index + 1,
-              document: result,
-            });
-            discoveredIds.add(saved.id);
-          }
-        },
-      );
-      const selected = await this.dependencies.legalDocuments.selectCandidates({
-        userId: claim.job.userId,
-        caseId: claim.job.caseId,
-        researchJobId: claim.job.id,
-        researchAttemptId: claim.attemptId,
-        limit: this.dependencies.config.selectedDocumentLimit,
-      });
-
-      if (!(await this.renew(claim, "DOCUMENT_FETCH"))) {
-        return { outcome: "LEASE_LOST" };
-      }
-      let ingestedCount = 0;
-      await mapWithConcurrency(
-        selected,
-        this.dependencies.config.fetchConcurrency,
-        async (document) => {
-          try {
-            const fetched = await this.dependencies.searchProvider.fetchDocument(
-              document.providerDocumentId,
-            );
-            const normalized = normalizeLegalHtml(fetched.rawContent);
-            if (
-              document.ingestionStatus === "INGESTED" &&
-              document.contentHash === normalized.contentHash
-            ) {
-              ingestedCount += 1;
-              return;
-            }
-            const chunks = chunkLegalDocument(normalized.content, {
-              maxChars: this.dependencies.config.chunkMaxChars,
-              overlapChars: this.dependencies.config.chunkOverlapChars,
-            });
-            const embedded = [] as number[][];
-            for (
-              let offset = 0;
-              offset < chunks.length;
-              offset += this.dependencies.config.embeddingBatchSize
-            ) {
-              if (!(await this.renew(claim, "EMBEDDING"))) {
-                throw new AppError(
-                  "RESEARCH_LEASE_LOST",
-                  "The research lease was lost.",
-                  409,
-                  true,
-                );
-              }
-              embedded.push(
-                ...(await this.dependencies.embeddings.embedDocuments(
-                  chunks
-                    .slice(offset, offset + this.dependencies.config.embeddingBatchSize)
-                    .map(({ content }) => content),
-                )),
-              );
-            }
-            await this.dependencies.vectors.replaceChunks({
-              documentId: document.id,
-              documentContentHash: normalized.contentHash,
-              rawContent: fetched.rawContent,
-              normalizedContent: normalized.content,
-              title: fetched.title,
-              court: fetched.court,
-              decisionDate: fetched.decisionDate,
-              citation: fetched.citation,
-              caseNumber: fetched.caseNumber,
-              judges: fetched.judges,
-              statutes: fetched.statutes,
-              visibility: fetched.visibility,
-              proceedingStatus: fetched.proceedingStatus,
-              chunks: chunks.map((chunk, index) => ({
-                ...chunk,
-                embeddingModel: this.dependencies.embeddings.model,
-                embedding: embedded[index]!,
-              })),
-            });
-            ingestedCount += 1;
-          } catch (error) {
-            if (
-              error instanceof AppError &&
-              error.code === "RESEARCH_LEASE_LOST"
-            ) {
-              throw error;
-            }
-            await this.dependencies.legalDocuments.markIngestionFailed(document.id);
-          }
-        },
-      );
-      if (selected.length > 0 && ingestedCount === 0) {
-        throw new AppError(
-          "PROVIDER_FAILURE",
-          "No selected legal documents could be ingested.",
-          503,
-          true,
-        );
-      }
-
-      if (!(await this.renew(claim, "RETRIEVAL"))) {
-        return { outcome: "LEASE_LOST" };
-      }
-      const evidence = selected.length === 0
-        ? []
-        : await this.dependencies.vectors.retrieveForCase({
-            userId: claim.job.userId,
-            caseId: claim.job.caseId,
-            queryEmbedding: await this.dependencies.embeddings.embedQuery(
-              retrievalText(claim, plan),
-            ),
-            topK: this.dependencies.config.retrievalTopK,
-          });
+      const path = this.dependencies.researchSourceMode === "preloaded_corpus"
+        ? await this.runPreloadedCorpusPath(claim, plan)
+        : await this.runLiveProviderPath(claim, plan, queries);
       const completed = await this.dependencies.research.complete({
         claim,
         queryCount: queries.length,
-        candidateDocumentCount: discoveredIds.size,
-        selectedDocumentCount: selected.length,
+        candidateDocumentCount: path.candidateDocumentCount,
+        selectedDocumentCount: path.selectedDocumentCount,
         keywords: plan.keywords,
         statutes: plan.statutes,
-        evidence,
+        evidence: path.evidence,
         completedAt: this.now(),
       });
       if (!completed) return { outcome: "LEASE_LOST" };
-      this.log(claim, "COMPLETED", "completed", started, evidence.length);
-      return { outcome: "COMPLETED", evidenceCount: evidence.length };
+      this.log(claim, "COMPLETED", "completed", started, path.evidence.length);
+      return { outcome: "COMPLETED", evidenceCount: path.evidence.length };
     } catch (error) {
       if (error instanceof AppError && error.code === "RESEARCH_LEASE_LOST") {
         return { outcome: "LEASE_LOST" };
@@ -252,6 +131,188 @@ export class LegalResearchService {
       });
       this.log(claim, claim.job.stage, "failed", started);
       return { outcome: "FAILED" };
+    }
+  }
+
+  private async runPreloadedCorpusPath(
+    claim: ResearchClaim,
+    plan: ResearchPlan,
+  ): Promise<ResearchPathResult> {
+    await this.requireLease(claim, "RETRIEVAL");
+    const poolLimit = Math.min(50, Math.max(
+      this.dependencies.config.retrievalTopK,
+      this.dependencies.config.retrievalTopK * 4,
+    ));
+    const pool = await this.dependencies.vectors.retrievePublicCorpus({
+      queryEmbedding: await this.dependencies.embeddings.embedQuery(retrievalText(claim, plan)),
+      topK: poolLimit,
+    });
+    await this.requireLease(claim, "RETRIEVAL");
+
+    const perDocument = new Map<string, number>();
+    const evidence = [...pool]
+      .sort((left, right) =>
+        right.semanticScore - left.semanticScore ||
+        left.documentId.localeCompare(right.documentId) ||
+        left.chunkId.localeCompare(right.chunkId))
+      .filter((item) => {
+        const count = perDocument.get(item.documentId) ?? 0;
+        if (count >= 2) return false;
+        perDocument.set(item.documentId, count + 1);
+        return true;
+      })
+      .slice(0, this.dependencies.config.retrievalTopK);
+    const selectedDocumentCount = await this.dependencies.legalDocuments.linkCorpusSelection({
+      claim,
+      evidence,
+    });
+    const candidateDocumentCount = new Set(pool.map(({ documentId }) => documentId)).size;
+    return { candidateDocumentCount, selectedDocumentCount, evidence };
+  }
+
+  private async runLiveProviderPath(
+    claim: ResearchClaim,
+    plan: ResearchPlan,
+    queries: ResearchQueryRecord[],
+  ): Promise<ResearchPathResult> {
+    const provider = this.dependencies.searchProvider;
+    if (!provider) {
+      throw new AppError(
+        "PROVIDER_FAILURE",
+        "Live Indian Kanoon research is not configured.",
+        503,
+        false,
+      );
+    }
+    await this.requireLease(claim, "SEARCH");
+    const discoveredIds = new Set<string>();
+    await mapWithConcurrency(
+      queries,
+      this.dependencies.config.searchConcurrency,
+      async (query) => {
+        const results = await provider.search({
+          query: query.query,
+          limit: this.dependencies.config.resultsPerQuery,
+        });
+        for (const [index, result] of results.entries()) {
+          const saved = await this.dependencies.legalDocuments.upsertSearchHit({
+            userId: claim.job.userId,
+            caseId: claim.job.caseId,
+            researchJobId: claim.job.id,
+            researchQueryId: query.id,
+            rank: index + 1,
+            document: result,
+          });
+          discoveredIds.add(saved.id);
+        }
+      },
+    );
+    const selected = await this.dependencies.legalDocuments.selectCandidates({
+      userId: claim.job.userId,
+      caseId: claim.job.caseId,
+      researchJobId: claim.job.id,
+      researchAttemptId: claim.attemptId,
+      limit: this.dependencies.config.selectedDocumentLimit,
+    });
+
+    await this.requireLease(claim, "DOCUMENT_FETCH");
+    let ingestedCount = 0;
+    await mapWithConcurrency(
+      selected,
+      this.dependencies.config.fetchConcurrency,
+      async (document) => {
+        try {
+          const fetched = await provider.fetchDocument(document.providerDocumentId);
+          const normalized = normalizeLegalHtml(fetched.rawContent);
+          if (
+            document.ingestionStatus === "INGESTED" &&
+            document.contentHash === normalized.contentHash
+          ) {
+            ingestedCount += 1;
+            return;
+          }
+          const chunks = chunkLegalDocument(normalized.content, {
+            maxChars: this.dependencies.config.chunkMaxChars,
+            overlapChars: this.dependencies.config.chunkOverlapChars,
+          });
+          const embedded: number[][] = [];
+          for (
+            let offset = 0;
+            offset < chunks.length;
+            offset += this.dependencies.config.embeddingBatchSize
+          ) {
+            await this.requireLease(claim, "EMBEDDING");
+            embedded.push(...await this.dependencies.embeddings.embedDocuments(
+              chunks
+                .slice(offset, offset + this.dependencies.config.embeddingBatchSize)
+                .map(({ content }) => content),
+            ));
+          }
+          await this.dependencies.vectors.replaceChunks({
+            documentId: document.id,
+            documentContentHash: normalized.contentHash,
+            rawContent: fetched.rawContent,
+            normalizedContent: normalized.content,
+            title: fetched.title,
+            court: fetched.court,
+            decisionDate: fetched.decisionDate,
+            citation: fetched.citation,
+            caseNumber: fetched.caseNumber,
+            judges: fetched.judges,
+            statutes: fetched.statutes,
+            visibility: fetched.visibility,
+            proceedingStatus: fetched.proceedingStatus,
+            chunks: chunks.map((chunk, index) => ({
+              ...chunk,
+              embeddingModel: this.dependencies.embeddings.model,
+              embedding: embedded[index]!,
+            })),
+          });
+          ingestedCount += 1;
+        } catch (error) {
+          if (error instanceof AppError && error.code === "RESEARCH_LEASE_LOST") throw error;
+          await this.dependencies.legalDocuments.markIngestionFailed(document.id);
+        }
+      },
+    );
+    if (selected.length > 0 && ingestedCount === 0) {
+      throw new AppError(
+        "PROVIDER_FAILURE",
+        "No selected legal documents could be ingested.",
+        503,
+        true,
+      );
+    }
+
+    await this.requireLease(claim, "RETRIEVAL");
+    const evidence = selected.length === 0
+      ? []
+      : await this.dependencies.vectors.retrieveForCase({
+          userId: claim.job.userId,
+          caseId: claim.job.caseId,
+          queryEmbedding: await this.dependencies.embeddings.embedQuery(
+            retrievalText(claim, plan),
+          ),
+          topK: this.dependencies.config.retrievalTopK,
+        });
+    return {
+      candidateDocumentCount: discoveredIds.size,
+      selectedDocumentCount: selected.length,
+      evidence,
+    };
+  }
+
+  private async requireLease(
+    claim: ResearchClaim,
+    stage: Parameters<ResearchJobService["renewLease"]>[1],
+  ) {
+    if (!(await this.renew(claim, stage))) {
+      throw new AppError(
+        "RESEARCH_LEASE_LOST",
+        "The research lease was lost.",
+        409,
+        true,
+      );
     }
   }
 
@@ -270,7 +331,7 @@ export class LegalResearchService {
       researchJobId: claim.job.id,
       caseId: claim.job.caseId,
       stage,
-      provider: this.dependencies.searchProvider.name,
+      provider: this.dependencies.searchProvider?.name ?? "preloaded-corpus",
       durationMs: this.now().getTime() - started.getTime(),
       documentCount,
       retryCount: claim.attemptNumber - 1,

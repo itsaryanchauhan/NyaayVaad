@@ -14,6 +14,7 @@ const validEnvironment = {
   GROQ_STRUCTURED_MODEL: "structured-model",
   INDIAN_KANOON_API_TOKEN: "ik_test",
   INDIAN_KANOON_API_BASE_URL: "https://api.indiankanoon.org",
+  RESEARCH_SOURCE_MODE: "live_indian_kanoon",
   EMBEDDING_MODEL: "Xenova/bge-small-en-v1.5",
   REPORT_PROVIDER: "gemini",
   GEMINI_API_KEY: "gemini_test",
@@ -65,6 +66,35 @@ describe("parseServerEnv", () => {
     expect(() =>
       parseServerEnv({ ...validEnvironment, INDIAN_KANOON_API_TOKEN: "" }),
     ).toThrow();
+  });
+
+  it("defaults to preloaded corpus mode without an Indian Kanoon token", () => {
+    const corpusEnvironment = Object.fromEntries(
+      Object.entries(validEnvironment).filter(([key]) =>
+        key !== "RESEARCH_SOURCE_MODE" && key !== "INDIAN_KANOON_API_TOKEN"),
+    );
+
+    expect(parseServerEnv(corpusEnvironment).RESEARCH_SOURCE_MODE).toBe("preloaded_corpus");
+  });
+
+  it("requires the Indian Kanoon token only in live mode", () => {
+    expect(() => parseServerEnv({
+      ...validEnvironment,
+      RESEARCH_SOURCE_MODE: "live_indian_kanoon",
+      INDIAN_KANOON_API_TOKEN: undefined,
+    })).toThrow();
+    expect(parseServerEnv({
+      ...validEnvironment,
+      RESEARCH_SOURCE_MODE: "preloaded_corpus",
+      INDIAN_KANOON_API_TOKEN: undefined,
+    }).INDIAN_KANOON_API_TOKEN).toBeUndefined();
+  });
+
+  it("rejects unsupported research source modes", () => {
+    expect(() => parseServerEnv({
+      ...validEnvironment,
+      RESEARCH_SOURCE_MODE: "remote_web_search",
+    })).toThrow();
   });
 
   it("rejects a non-official Indian Kanoon API origin", () => {

@@ -24,6 +24,25 @@ import { EvidencePreparationService } from "@/services/evidence-preparation-serv
 import { ClaimVerificationService } from "@/services/claim-verification-service";
 import { LegalReportService } from "@/services/legal-report-service";
 import { PdfKitReportRenderer } from "@/reports/pdf-report-renderer";
+import { AppError } from "@/domain/errors";
+
+function createLegalSearchProvider(environment: ReturnType<typeof getServerEnv>) {
+  if (environment.RESEARCH_SOURCE_MODE === "preloaded_corpus") return undefined;
+  if (!environment.INDIAN_KANOON_API_TOKEN) {
+    throw new AppError(
+      "PROVIDER_AUTHENTICATION",
+      "Live Indian Kanoon research is not configured.",
+      500,
+      false,
+    );
+  }
+  return new IndianKanoonProvider({
+    apiToken: environment.INDIAN_KANOON_API_TOKEN,
+    baseUrl: environment.INDIAN_KANOON_API_BASE_URL,
+    timeoutMs: environment.INDIAN_KANOON_TIMEOUT_MS,
+    maxRetries: environment.INDIAN_KANOON_MAX_RETRIES,
+  });
+}
 
 export function createServices() {
   const environment = getServerEnv();
@@ -55,12 +74,8 @@ export function createServices() {
     jobs: researchJobService,
     research: researchRepository,
     queryGenerator: new ResearchQueryService(structuredProvider),
-    searchProvider: new IndianKanoonProvider({
-      apiToken: environment.INDIAN_KANOON_API_TOKEN,
-      baseUrl: environment.INDIAN_KANOON_API_BASE_URL,
-      timeoutMs: environment.INDIAN_KANOON_TIMEOUT_MS,
-      maxRetries: environment.INDIAN_KANOON_MAX_RETRIES,
-    }),
+    researchSourceMode: environment.RESEARCH_SOURCE_MODE,
+    searchProvider: createLegalSearchProvider(environment),
     legalDocuments: legalDocumentRepository,
     embeddings: new TransformersJsEmbeddingProvider(),
     vectors: vectorRepository,

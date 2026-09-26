@@ -111,6 +111,9 @@ function createFixture(options: {
   fetchFailure?: boolean;
   partialFetchFailure?: boolean;
   claimed?: boolean;
+  sourceMode?: "preloaded_corpus" | "live_indian_kanoon";
+  corpusEvidence?: RetrievedEvidence[];
+  loseLeaseAtCall?: number;
 } = {}) {
   const complete = vi.fn(async () => true);
   const fail = vi.fn(async () => true);
@@ -126,11 +129,15 @@ function createFixture(options: {
     complete,
     fail,
   } as unknown as ResearchRepository;
+  let renewalCount = 0;
   const jobService = {
     claimForRun: vi.fn(async () => options.claimed === false
       ? { claimed: false as const }
       : { claimed: true as const, claim }),
-    renewLease: vi.fn(async () => true),
+    renewLease: vi.fn(async () => {
+      renewalCount += 1;
+      return renewalCount !== options.loseLeaseAtCall;
+    }),
   };
   const legalDocuments = {
     upsertCorpusDocumentMetadata: vi.fn(async () => document),
@@ -138,7 +145,9 @@ function createFixture(options: {
     selectCandidates: vi.fn(async () => options.partialFetchFailure
       ? [document, secondDocument]
       : [document]),
-    linkCorpusSelection: vi.fn(async () => 1),
+    linkCorpusSelection: vi.fn(async (
+      input: Parameters<LegalDocumentRepository["linkCorpusSelection"]>[0],
+    ) => new Set(input.evidence.map(({ documentId }) => documentId)).size),
     markIngestionFailed: vi.fn(async () => undefined),
   } satisfies LegalDocumentRepository;
   const provider: LegalSearchProvider = {
@@ -181,7 +190,7 @@ function createFixture(options: {
   const vectors = {
     replaceChunks: vi.fn(async () => undefined),
     retrieveForCase: vi.fn(async () => [evidence]),
-    retrievePublicCorpus: vi.fn(async () => [evidence]),
+    retrievePublicCorpus: vi.fn(async () => options.corpusEvidence ?? [evidence]),
   } satisfies VectorRepository;
   const service = new LegalResearchService({
     jobs: jobService,
@@ -191,6 +200,7 @@ function createFixture(options: {
     legalDocuments,
     embeddings,
     vectors,
+    researchSourceMode: options.sourceMode ?? "live_indian_kanoon",
     config: {
       searchConcurrency: 2,
       fetchConcurrency: 2,
@@ -203,7 +213,18 @@ function createFixture(options: {
     },
     now: () => now,
   });
-  return { service, complete, fail, legalDocuments, vectors, jobService };
+  return {
+    service,
+    complete,
+    fail,
+    recordQueries,
+    legalDocuments,
+    vectors,
+    jobService,
+    provider,
+    embeddings,
+    evidence,
+  };
 }
 
 describe("LegalResearchService", () => {
@@ -261,5 +282,71 @@ describe("LegalResearchService", () => {
     await expect(fixture.service.runJob(claim.job.id)).resolves.toEqual({ outcome: "LEASE_LOST" });
     expect(fixture.complete).not.toHaveBeenCalled();
     expect(fixture.fail).not.toHaveBeenCalled();
+  });
+
+  it("retrieves a deterministic diverse selection from the preloaded corpus without provider calls", async () => {
+    const firstDocumentChunks = [0.97, 0.96, 0.95].map((semanticScore, index) => ({
+      ...createFixture().evidence,
+      chunkId: `50000000-0000-4000-8000-00000000000${index + 1}`,
+      chunkIndex: index,
+      semanticScore,
+    }));
+    const otherDocument = {
+      ...createFixture().evidence,
+      chunkId: "50000000-0000-4000-8000-000000000004",
+      documentId: secondDocument.id,
+      providerDocumentId: secondDocument.providerDocumentId,
+      canonicalUrl: secondDocument.canonicalUrl,
+      title: secondDocument.title,
+      semanticScore: 0.94,
+    };
+    const fixture = createFixture({
+      sourceMode: "preloaded_corpus",
+      corpusEvidence: [...firstDocumentChunks, otherDocument],
+    });
+
+    await expect(fixture.service.runJob(claim.job.id)).resolves.toEqual({
+      outcome: "COMPLETED",
+      evidenceCount: 3,
+    });
+
+    expect(fixture.recordQueries).toHaveBeenCalledOnce();
+    expect(fixture.provider.search).not.toHaveBeenCalled();
+    expect(fixture.provider.fetchDocument).not.toHaveBeenCalled();
+    expect(fixture.embeddings.embedQuery).toHaveBeenCalledOnce();
+    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledOnce();
+    expect(fixture.legalDocuments.linkCorpusSelection).toHaveBeenCalledWith({
+      claim,
+      evidence: [firstDocumentChunks[0], firstDocumentChunks[1], otherDocument],
+    });
+    expect(fixture.complete).toHaveBeenCalledWith(expect.objectContaining({
+      candidateDocumentCount: 2,
+      selectedDocumentCount: 2,
+      evidence: [firstDocumentChunks[0], firstDocumentChunks[1], otherDocument],
+    }));
+  });
+
+  it("completes corpus research with no evidence when the eligible corpus is empty", async () => {
+    const fixture = createFixture({ sourceMode: "preloaded_corpus", corpusEvidence: [] });
+
+    await expect(fixture.service.runJob(claim.job.id)).resolves.toEqual({
+      outcome: "COMPLETED",
+      evidenceCount: 0,
+    });
+    expect(fixture.legalDocuments.linkCorpusSelection).toHaveBeenCalledWith({ claim, evidence: [] });
+    expect(fixture.complete).toHaveBeenCalledWith(expect.objectContaining({
+      candidateDocumentCount: 0,
+      selectedDocumentCount: 0,
+      evidence: [],
+    }));
+  });
+
+  it("does not link or complete when the lease is lost after corpus retrieval", async () => {
+    const fixture = createFixture({ sourceMode: "preloaded_corpus", loseLeaseAtCall: 3 });
+
+    await expect(fixture.service.runJob(claim.job.id)).resolves.toEqual({ outcome: "LEASE_LOST" });
+    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledOnce();
+    expect(fixture.legalDocuments.linkCorpusSelection).not.toHaveBeenCalled();
+    expect(fixture.complete).not.toHaveBeenCalled();
   });
 });
