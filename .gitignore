@@ -9,3 +9,4 @@ npm-debug.log*
 *.tsbuildinfo
 .vercel/
 .DS_Store
+.worktrees/
