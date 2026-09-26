@@ -191,7 +191,25 @@ export interface LegalDocumentRecord {
   updatedAt: Date;
 }
 
+export interface CorpusDocumentMetadataInput {
+  sourceProvider: "INDIAN_KANOON";
+  providerDocumentId: string;
+  canonicalUrl: string;
+  visibility: "PUBLIC" | "RESTRICTED" | "UNKNOWN";
+  proceedingStatus: "DECIDED" | "ONGOING" | "UNKNOWN";
+  title: string;
+  court: string | null;
+  decisionDate: Date | null;
+  citation: string | null;
+  caseNumber: string | null;
+  judges: string[];
+  statutes: string[];
+}
+
 export interface LegalDocumentRepository {
+  upsertCorpusDocumentMetadata(
+    input: CorpusDocumentMetadataInput,
+  ): Promise<LegalDocumentRecord>;
   upsertSearchHit(input: {
     userId: string;
     caseId: string;

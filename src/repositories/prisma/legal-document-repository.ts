@@ -15,6 +15,52 @@ import type {
 export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
   constructor(private readonly prisma: PrismaClient = getPrisma()) {}
 
+  async upsertCorpusDocumentMetadata(
+    input: Parameters<LegalDocumentRepository["upsertCorpusDocumentMetadata"]>[0],
+  ): Promise<LegalDocumentRecord> {
+    return this.prisma.$transaction(async (transaction) => {
+      const existing = await transaction.legalDocument.upsert({
+        where: {
+          sourceProvider_providerDocumentId: {
+            sourceProvider: LegalSourceProvider[input.sourceProvider],
+            providerDocumentId: input.providerDocumentId,
+          },
+        },
+        create: {
+          sourceProvider: LegalSourceProvider[input.sourceProvider],
+          providerDocumentId: input.providerDocumentId,
+          canonicalUrl: input.canonicalUrl,
+          title: input.title,
+          court: input.court,
+          decisionDate: input.decisionDate,
+          citation: input.citation,
+          caseNumber: input.caseNumber,
+          judges: input.judges,
+          statutes: input.statutes,
+          visibility: LegalDocumentVisibility[input.visibility],
+          proceedingStatus: LegalProceedingStatus[input.proceedingStatus],
+        },
+        update: {},
+      });
+      const merged = mergeCanonicalMetadata(existing, input);
+      return transaction.legalDocument.update({
+        where: { id: existing.id },
+        data: {
+          canonicalUrl: input.canonicalUrl,
+          title: merged.title,
+          court: merged.court,
+          decisionDate: merged.decisionDate,
+          citation: merged.citation,
+          caseNumber: merged.caseNumber,
+          visibility: LegalDocumentVisibility[merged.visibility],
+          proceedingStatus: LegalProceedingStatus[merged.proceedingStatus],
+          judges: input.judges.length > 0 ? input.judges : existing.judges,
+          statutes: input.statutes.length > 0 ? input.statutes : existing.statutes,
+        },
+      });
+    });
+  }
+
   async upsertSearchHit(
     input: Parameters<LegalDocumentRepository["upsertSearchHit"]>[0],
   ): Promise<LegalDocumentRecord> {

@@ -133,6 +133,7 @@ function createFixture(options: {
     renewLease: vi.fn(async () => true),
   };
   const legalDocuments = {
+    upsertCorpusDocumentMetadata: vi.fn(async () => document),
     upsertSearchHit: vi.fn(async () => document),
     selectCandidates: vi.fn(async () => options.partialFetchFailure
       ? [document, secondDocument]
