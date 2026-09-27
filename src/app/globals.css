@@ -120,7 +120,19 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .chat-panel { min-width: 0; display: grid; grid-template-rows: 1fr auto auto; border-right: 1px solid var(--line); }
 .message-list { max-height: calc(100vh - 23rem); overflow-y: auto; padding: clamp(1rem, 3vw, 2.5rem); display: flex; flex-direction: column; gap: 1.35rem; }
 .message { max-width: 75%; line-height: 1.65; padding: 1rem 1.1rem; }
-.message p:last-child { margin-bottom: 0; white-space: pre-wrap; }
+.message-content > :last-child { margin-bottom: 0; }
+.message-content p, .message-content ul, .message-content ol, .message-content pre, .message-content blockquote, .message-table-scroll { margin: 0 0 .8rem; }
+.message-content ul, .message-content ol { padding-left: 1.35rem; }
+.message-content li + li { margin-top: .25rem; }
+.message-content a { color: var(--registry-bright); text-decoration: underline; text-underline-offset: .16em; }
+.message-content blockquote { border-left: 3px solid var(--line); color: var(--muted); padding-left: .8rem; }
+.message-content code { background: rgba(18, 56, 45, .08); border-radius: .25rem; font: .86em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .08rem .3rem; }
+.message-content pre { background: #f4f7f6; border: 1px solid var(--line); border-radius: .45rem; overflow-x: auto; padding: .8rem; }
+.message-content pre code { background: transparent; padding: 0; }
+.message-table-scroll { max-width: 100%; overflow-x: auto; }
+.message-content table { border-collapse: collapse; min-width: 24rem; width: 100%; }
+.message-content th, .message-content td { border: 1px solid var(--line); padding: .45rem .55rem; text-align: left; vertical-align: top; }
+.message-content th { background: #f1f5f3; font-size: .82rem; }
 .message.user { align-self: flex-end; background: #e8f0ed; border-radius: .8rem .8rem .15rem .8rem; }
 .message.assistant { align-self: flex-start; border-left: 3px solid var(--saffron); padding-left: 1.2rem; }
 .message-author { color: var(--registry-bright); font-size: .75rem; font-weight: 750; margin-bottom: .35rem; }

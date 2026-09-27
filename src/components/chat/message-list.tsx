@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { MessageContent } from "@/components/chat/message-content";
+
 export interface ChatMessageView {
   id: string;
   role: "USER" | "ASSISTANT";
@@ -30,7 +32,7 @@ export function MessageList({ messages }: { messages: ChatMessageView[] }) {
       {messages.map((message) => (
         <article className={`message ${message.role.toLowerCase()}`} key={message.id}>
           <p className="message-author">{message.role === "USER" ? "You" : "NyaayVaad"}</p>
-          <p>{message.content}</p>
+          <MessageContent content={message.content} />
         </article>
       ))}
       <div ref={endRef} />
