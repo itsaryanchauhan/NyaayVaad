@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ChatProvider } from "@/ai/interfaces/chat-provider";
+import { AppError } from "@/domain/errors";
+import { ChatDeliveryError } from "@/domain/messages";
 import type {
   CaseProfileRecord,
   CaseRepository,
@@ -11,6 +13,7 @@ import { ChatService } from "@/services/chat-service";
 
 const caseId = "11111111-1111-4111-8111-111111111111";
 const userId = "22222222-2222-4222-8222-222222222222";
+const requestId = "55555555-5555-4555-8555-555555555555";
 const emptyProfile: CaseProfileRecord = {
   id: "33333333-3333-4333-8333-333333333333",
   caseId,
@@ -36,116 +39,220 @@ const ownedCase: CaseWithProfile = {
   profile: emptyProfile,
 };
 
-function harness(chatProvider: ChatProvider) {
-  const saved: MessageRecord[] = [];
+function harness(options: {
+  generate?: ChatProvider["generate"];
+  profileFails?: boolean;
+  summaryFails?: boolean;
+} = {}) {
+  const messages: MessageRecord[] = [];
+  const generate = vi.fn(options.generate ?? (async () => ({
+    content: "Which city did this happen in?",
+    provider: "groq",
+    model: "chat-model",
+  })));
   const repository = {
     findOwnedById: async (seenUserId: string, seenCaseId: string) =>
       seenUserId === userId && seenCaseId === caseId ? ownedCase : null,
-    saveMessageOwned: async (
-      _userId: string,
-      savedCaseId: string,
-      input: { role: "USER" | "ASSISTANT"; content: string; provider?: string; model?: string },
+    saveUserMessageOwned: async (
+      seenUserId: string,
+      seenCaseId: string,
+      input: { content: string; clientRequestId: string },
     ) => {
+      if (seenUserId !== userId || seenCaseId !== caseId) throw new Error("OWNED_CASE_NOT_FOUND");
+      const existing = messages.find((item) => item.clientRequestId === input.clientRequestId);
+      if (existing) return { message: existing, created: false };
       const record: MessageRecord = {
-        id: `44444444-4444-4444-8444-${String(saved.length).padStart(12, "0")}`,
-        caseId: savedCaseId,
-        role: input.role,
+        id: `44444444-4444-4444-8444-${String(messages.length).padStart(12, "0")}`,
+        caseId,
+        role: "USER",
         content: input.content,
-        provider: input.provider ?? null,
-        model: input.model ?? null,
-        clientRequestId: null,
+        provider: null,
+        model: null,
+        clientRequestId: input.clientRequestId,
         inReplyToMessageId: null,
         createdAt: new Date(),
       };
-      saved.push(record);
-      return record;
+      messages.push(record);
+      return { message: record, created: true };
     },
+    saveAssistantReplyOwned: async (
+      seenUserId: string,
+      seenCaseId: string,
+      input: {
+        inReplyToMessageId: string;
+        content: string;
+        provider: string;
+        model: string;
+      },
+    ) => {
+      const userMessage = messages.find((item) =>
+        item.id === input.inReplyToMessageId &&
+        item.role === "USER" &&
+        seenUserId === userId &&
+        seenCaseId === caseId);
+      if (!userMessage) throw new Error("OWNED_USER_MESSAGE_NOT_FOUND");
+      const existing = messages.find((item) => item.inReplyToMessageId === userMessage.id);
+      if (existing) return { message: existing, created: false };
+      const record: MessageRecord = {
+        id: `44444444-4444-4444-8444-${String(messages.length).padStart(12, "0")}`,
+        caseId,
+        role: "ASSISTANT",
+        content: input.content,
+        provider: input.provider,
+        model: input.model,
+        clientRequestId: null,
+        inReplyToMessageId: userMessage.id,
+        createdAt: new Date(),
+      };
+      messages.push(record);
+      return { message: record, created: true };
+    },
+    findAssistantReplyOwned: async (
+      seenUserId: string,
+      seenCaseId: string,
+      userMessageId: string,
+    ) => messages.find((item) =>
+      seenUserId === userId &&
+      seenCaseId === caseId &&
+      item.role === "ASSISTANT" &&
+      item.inReplyToMessageId === userMessageId) ?? null,
+    findRetryableUserMessageOwned: async (
+      seenUserId: string,
+      seenCaseId: string,
+      userMessageId: string,
+    ) => messages.find((item) =>
+      seenUserId === userId &&
+      seenCaseId === caseId &&
+      item.role === "USER" &&
+      item.id === userMessageId) ?? null,
   } as unknown as CaseRepository;
   const memory = {
-    loadContext: async () => ({ summary: null, recentMessages: saved }),
-    maybeSummarize: async () => null,
+    loadContext: vi.fn(async () => ({ summary: null, recentMessages: [...messages] })),
+    maybeSummarize: vi.fn(async () => {
+      if (options.summaryFails) throw new Error("summary failed");
+      return null;
+    }),
   };
   const profiles = {
-    updateFromExchange: async () => emptyProfile,
+    updateFromExchange: vi.fn(async () => {
+      if (options.profileFails) throw new Error("profile failed");
+      return emptyProfile;
+    }),
   };
   return {
-    saved,
-    service: new ChatService(repository, chatProvider, memory, profiles),
+    messages,
+    generate,
+    service: new ChatService(repository, { generate }, memory, profiles),
   };
 }
 
 describe("ChatService", () => {
-  it("persists the user and assistant messages in order", async () => {
-    const { service, saved } = harness({
-      generate: async () => ({
-        content: "Which city did this happen in?",
-        provider: "groq",
-        model: "chat-model",
-      }),
+  it("returns the authoritative persisted user and assistant messages", async () => {
+    const fixture = harness();
+    const result = await fixture.service.sendMessage(userId, caseId, {
+      content: "My employer dismissed me.",
+      clientRequestId: requestId,
     });
 
-    const result = await service.sendMessage(userId, caseId, "My employer dismissed me.");
-
-    expect(saved.map(({ role, content }) => ({ role, content }))).toEqual([
-      { role: "USER", content: "My employer dismissed me." },
-      { role: "ASSISTANT", content: "Which city did this happen in?" },
-    ]);
-    expect(result.message.provider).toBe("groq");
+    expect(result.userMessage).toEqual(fixture.messages[0]);
+    expect(result.assistantMessage).toEqual(fixture.messages[1]);
+    expect(result.assistantMessage.inReplyToMessageId).toBe(result.userMessage.id);
+    expect(fixture.messages.map(({ role }) => role)).toEqual(["USER", "ASSISTANT"]);
   });
 
-  it("keeps the persisted user message when chat generation fails", async () => {
-    const { service, saved } = harness({
+  it("throws a safe typed delivery error while retaining the persisted user message", async () => {
+    const fixture = harness({
       generate: async () => {
-        throw new Error("provider unavailable");
+        throw new AppError("PROVIDER_RATE_LIMITED", "The AI service is busy. Please retry shortly.", 429, true);
       },
     });
+    const failure = await fixture.service.sendMessage(userId, caseId, {
+      content: "My employer dismissed me.",
+      clientRequestId: requestId,
+    }).catch((error: unknown) => error);
 
-    await expect(
-      service.sendMessage(userId, caseId, "My employer dismissed me."),
-    ).rejects.toThrow("provider unavailable");
-    expect(saved.map((item) => item.role)).toEqual(["USER"]);
+    expect(failure).toBeInstanceOf(ChatDeliveryError);
+    expect(failure).toMatchObject({
+      code: "PROVIDER_RATE_LIMITED",
+      status: 429,
+      retryable: true,
+      message: "The AI service is busy. Please retry shortly.",
+      persistedUserMessage: fixture.messages[0],
+    });
+    expect(failure).not.toHaveProperty("cause");
+    expect(fixture.messages.map(({ role }) => role)).toEqual(["USER"]);
   });
 
-  it("returns the assistant reply with a warning when profile extraction fails", async () => {
-    const { saved } = harness({
-      generate: async () => ({ content: "Tell me more.", provider: "groq", model: "model" }),
-    });
-    const repository = {
-      findOwnedById: async () => ownedCase,
-      saveMessageOwned: async (
-        _userId: string,
-        _caseId: string,
-        input: { role: "USER" | "ASSISTANT"; content: string },
-      ) => {
-        const record = {
-          id: crypto.randomUUID(), caseId, provider: null, model: null, createdAt: new Date(), ...input,
-        } as MessageRecord;
-        saved.push(record);
-        return record;
-      },
-    } as unknown as CaseRepository;
-    const service = new ChatService(
-      repository,
-      { generate: async () => ({ content: "Tell me more.", provider: "groq", model: "model" }) },
-      { loadContext: async () => ({ summary: null, recentMessages: saved }), maybeSummarize: async () => null },
-      { updateFromExchange: async () => { throw new Error("bad structured output"); } },
-    );
+  it("reuses an existing reply for the same client request without another provider call", async () => {
+    const fixture = harness();
+    const input = { content: "My employer dismissed me.", clientRequestId: requestId };
 
-    const result = await service.sendMessage(userId, caseId, "There was no notice.");
+    const first = await fixture.service.sendMessage(userId, caseId, input);
+    const second = await fixture.service.sendMessage(userId, caseId, input);
 
-    expect(result.message.content).toBe("Tell me more.");
-    expect(result.warnings).toContain("CASE_PROFILE_UPDATE_FAILED");
-    expect(result.profile).toEqual(emptyProfile);
+    expect(second.userMessage.id).toBe(first.userMessage.id);
+    expect(second.assistantMessage.id).toBe(first.assistantMessage.id);
+    expect(fixture.generate).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a cross-user case lookup before writing a message", async () => {
-    const { service, saved } = harness({
-      generate: async () => ({ content: "unused", provider: "groq", model: "model" }),
+  it("retries only the assistant response for an existing persisted user message", async () => {
+    const fixture = harness({
+      generate: vi.fn()
+        .mockRejectedValueOnce(new Error("provider unavailable"))
+        .mockResolvedValueOnce({ content: "Which city?", provider: "groq", model: "model" }),
+    });
+    await fixture.service.sendMessage(userId, caseId, {
+      content: "My employer dismissed me.",
+      clientRequestId: requestId,
+    }).catch(() => undefined);
+    const userMessage = fixture.messages[0]!;
+
+    const result = await fixture.service.retryAssistant(userId, caseId, userMessage.id);
+
+    expect(result.userMessage.id).toBe(userMessage.id);
+    expect(result.assistantMessage.inReplyToMessageId).toBe(userMessage.id);
+    expect(fixture.messages.filter(({ role }) => role === "USER")).toHaveLength(1);
+  });
+
+  it("returns an existing reply on duplicate retry without invoking the provider again", async () => {
+    const fixture = harness();
+    const sent = await fixture.service.sendMessage(userId, caseId, {
+      content: "My employer dismissed me.",
+      clientRequestId: requestId,
     });
 
-    await expect(
-      service.sendMessage("55555555-5555-4555-8555-555555555555", caseId, "private"),
-    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-    expect(saved).toEqual([]);
+    const retried = await fixture.service.retryAssistant(userId, caseId, sent.userMessage.id);
+
+    expect(retried.assistantMessage.id).toBe(sent.assistantMessage.id);
+    expect(fixture.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a cross-user retry before calling the provider", async () => {
+    const fixture = harness();
+    const sent = await fixture.service.sendMessage(userId, caseId, {
+      content: "My employer dismissed me.",
+      clientRequestId: requestId,
+    });
+
+    await expect(fixture.service.retryAssistant(
+      "66666666-6666-4666-8666-666666666666",
+      caseId,
+      sent.userMessage.id,
+    )).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+    expect(fixture.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns profile and summary warnings only after a reply is saved", async () => {
+    const fixture = harness({ profileFails: true, summaryFails: true });
+    const result = await fixture.service.sendMessage(userId, caseId, {
+      content: "There was no notice.",
+      clientRequestId: requestId,
+    });
+
+    expect(result.assistantMessage.content).toBe("Which city did this happen in?");
+    expect(result.warnings).toEqual([
+      "CASE_PROFILE_UPDATE_FAILED",
+      "CONVERSATION_SUMMARY_UPDATE_FAILED",
+    ]);
   });
 });

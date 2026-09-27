@@ -192,7 +192,6 @@ export class PrismaCaseRepository implements CaseRepository {
         caseId,
         role: MessageRole.USER,
         case: { userId },
-        replies: { none: { role: MessageRole.ASSISTANT } },
       },
     });
   }
