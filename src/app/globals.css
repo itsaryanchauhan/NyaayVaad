@@ -116,9 +116,9 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .case-titlebar a { color: var(--registry-bright); font-size: .86rem; font-weight: 700; }
 .case-titlebar h1 { margin: .45rem 0 0; font-size: clamp(2rem, 3.5vw, 3.6rem); }
 .privacy-note { color: var(--muted); font-size: .8rem; }
-.workspace-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, .8fr); min-height: calc(100vh - 13rem); border: 1px solid var(--line); background: white; }
-.chat-panel { min-width: 0; display: grid; grid-template-rows: 1fr auto auto; border-right: 1px solid var(--line); }
-.message-list { max-height: calc(100vh - 23rem); overflow-y: auto; padding: clamp(1rem, 3vw, 2.5rem); display: flex; flex-direction: column; gap: 1.35rem; }
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, .8fr); height: calc(100dvh - 13rem); max-height: calc(100dvh - 13rem); min-height: 0; overflow: hidden; border: 1px solid var(--line); background: white; }
+.chat-panel { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; overflow: hidden; border-right: 1px solid var(--line); }
+.message-list { min-height: 0; overflow-y: auto; padding: clamp(1rem, 3vw, 2.5rem); display: flex; flex-direction: column; gap: 1.35rem; }
 .message { max-width: 75%; line-height: 1.65; padding: 1rem 1.1rem; }
 .message-content > :last-child { margin-bottom: 0; }
 .message-content p, .message-content ul, .message-content ol, .message-content pre, .message-content blockquote, .message-table-scroll { margin: 0 0 .8rem; }
@@ -147,7 +147,7 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .composer-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .composer-footer span { color: var(--muted); font-size: .72rem; }
 .profile-panel { padding: clamp(1.2rem, 2.5vw, 2rem); background: #f8faf9; overflow-y: auto; }
-.workspace-sidebar { background: #f8faf9; overflow-y: auto; }
+.workspace-sidebar { min-height: 0; background: #f8faf9; overflow-y: auto; }
 .workspace-sidebar .profile-panel { overflow: visible; }
 .research-panel { border-top: 1px solid var(--line); padding: clamp(1.2rem, 2.5vw, 2rem); }
 .research-panel h2 { font-size: 1.35rem; margin-bottom: .55rem; }
@@ -207,11 +207,12 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
   .landing-copy h1 { font-size: clamp(2.8rem, 13vw, 4.8rem); }
   .landing-ledger { background: var(--registry); margin: 0; padding: 2.5rem 1.4rem; }
   .page-heading, .case-titlebar { align-items: start; flex-direction: column; }
-  .workspace-grid { display: flex; flex-direction: column-reverse; border-left: 0; border-right: 0; }
+  .workspace-grid { display: flex; flex-direction: column-reverse; height: auto; max-height: none; overflow: visible; border-left: 0; border-right: 0; }
   .profile-panel { max-height: none; border-bottom: 1px solid var(--line); }
   .profile-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-  .chat-panel { border-right: 0; min-height: 65vh; }
+  .chat-panel { border-right: 0; min-height: 65vh; overflow: visible; }
   .message-list { max-height: 58vh; }
+  .workspace-sidebar { overflow: visible; }
   .message { max-width: 90%; }
 }
 
