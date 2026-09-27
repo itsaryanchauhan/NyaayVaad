@@ -48,6 +48,24 @@ npm run dev
 
 See [.env.example](.env.example). Secrets have no defaults.
 
+## Deployable chat behavior
+
+Assistant messages render safe Markdown, including headings, emphasis, lists, links, code, and GitHub-flavored tables. Raw model HTML is not rendered, and links are limited to `http` and `https` destinations. On desktop, the case workspace stays within the viewport while the message history and case-understanding panel scroll independently; mobile keeps normal page scrolling.
+
+Each browser send carries a UUID `clientRequestId`. The server stores the user message before calling the AI provider and enforces one user message per case/request id plus at most one assistant reply per user message. If Groq fails, the persisted user message is returned with a safe retryable error and remains visible after reconciliation or refresh. Transport failures restore the draft while preserving the same request id, so resending cannot silently duplicate the user row.
+
+Assistant-only retries use the owner-scoped endpoint:
+
+```text
+POST /api/cases/:caseId/messages/:messageId/retry
+```
+
+The retry target must be a user message in the authenticated user's case. Repeated or concurrent retries return the already-created assistant reply when one exists. Groq errors are classified into safe timeout, rate-limit, configuration, unavailable, and generic responses without exposing provider bodies. The intake prompt and provider token budget intentionally favor a concise response of roughly two to four short sentences and at most one focused follow-up question.
+
+Deploy `20260926010000_chat_delivery_recovery` before using this behavior. Existing messages remain compatible because both recovery fields are nullable. `DATABASE_URL` should stay on the runtime/transaction pool; migrations must use `DIRECT_URL` on a direct or Supavisor session-mode connection (commonly port 5432), not the transaction-pooler port 6543.
+
+User document upload, client/server text extraction, and OCR remain intentionally deferred. The current prototype accepts typed chat input and researches the preloaded public legal corpus; it does not claim to ingest user-supplied NDAs or other files yet.
+
 ## Preloaded legal corpus for deployment
 
 The recommended prototype mode is:
