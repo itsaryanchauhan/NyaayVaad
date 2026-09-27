@@ -8,7 +8,8 @@ The product provides legal information and research assistance. It is not a cour
 
 - Node.js 22.12+ (`.nvmrc` uses 22.23.2)
 - Supabase Email/Password Auth and PostgreSQL with `pgvector`
-- Groq, Indian Kanoon, and Gemini credentials
+- Groq and Gemini credentials
+- Indian Kanoon credentials only when `RESEARCH_SOURCE_MODE=live_indian_kanoon`
 - Enough local disk and memory for `Xenova/bge-small-en-v1.5`
 
 ```bash
@@ -32,7 +33,8 @@ npm run dev
 | `CHAT_PROVIDER` / `STRUCTURED_PROVIDER` | Milestone 1/2 Groq provider selection. |
 | `GROQ_API_KEY`, `GROQ_CHAT_MODEL`, `GROQ_STRUCTURED_MODEL` | Server-only Groq configuration. |
 | `CASE_PROFILE_*`, `CONVERSATION_*` | Intake readiness, merge, and memory bounds. |
-| `INDIAN_KANOON_*`, `RESEARCH_*` | Indian Kanoon, research concurrency, limits, and durable lease configuration. |
+| `RESEARCH_SOURCE_MODE` | `preloaded_corpus` (default prototype deployment) or `live_indian_kanoon`. |
+| `INDIAN_KANOON_*`, `RESEARCH_*` | Optional live Indian Kanoon access, research bounds, and durable lease configuration. |
 | `EMBEDDING_MODEL` | Fixed to `Xenova/bge-small-en-v1.5` for `vector(384)`. |
 | `EMBEDDING_BATCH_SIZE`, `LEGAL_CHUNK_*`, `RETRIEVAL_TOP_K` | Local ingestion and retrieval bounds. |
 | `REPORT_PROVIDER` | Must be `gemini`. |
@@ -45,6 +47,79 @@ npm run dev
 | `REPORT_MAX_REPAIR_ATTEMPTS` | Bounded verification repair, `0` or `1`; default `1`. |
 
 See [.env.example](.env.example). Secrets have no defaults.
+
+## Preloaded legal corpus for deployment
+
+The recommended prototype mode is:
+
+```text
+RESEARCH_SOURCE_MODE=preloaded_corpus
+```
+
+In this mode, research jobs still use the durable PostgreSQL claim/lease state machine, but they search documents already stored in the shared canonical corpus. The deployment does not call Indian Kanoon and does not require `INDIAN_KANOON_API_TOKEN`.
+
+Document embeddings are prepared once on an operator laptop. The deployed server still loads the same BGE model to embed each case query, so the hosting service needs sufficient memory and writable model-cache space for `Xenova/bge-small-en-v1.5`.
+
+### Prepare private source files
+
+Create a gitignored directory:
+
+```text
+corpus-private/
+  manifest.json
+  documents/
+    1234567.html
+```
+
+Save the public judgment HTML or plain text locally. Copy [the synthetic manifest example](docs/corpus-manifest.example.json) to `corpus-private/manifest.json`, then replace every synthetic field with trusted source metadata. `contentFile` is resolved relative to the manifest and cannot escape its directory.
+
+The operator must explicitly choose `PUBLIC`, `RESTRICTED`, or `UNKNOWN`. Only `PUBLIC` documents enter normal retrieval. Do not label a document public unless its source/access status supports that classification. Missing proceeding status remains `UNKNOWN`.
+
+### Ingest from the laptop
+
+The command uses `DIRECT_URL`, intended for a direct or Supavisor session-mode batch connection. It never uses browser Supabase credentials or a service-role key.
+
+```bash
+nvm use
+npm ci
+DIRECT_URL='postgresql://...' \
+  npm run corpus:ingest -- --manifest corpus-private/manifest.json
+```
+
+The command validates the whole manifest, normalizes each document, applies deterministic legal chunking, generates local BGE embeddings in batches, and stores `vector(384)` chunks. Re-importing the same provider document id updates that canonical document instead of duplicating it. A changed content hash creates a new active chunk version and deactivates the previous version.
+
+The command prints only aggregate counts and safe provider ids/error categories. It does not print judgment bodies, database credentials, or model prompts.
+
+### Inspect the hosted corpus
+
+Run these through an authenticated database administration connection, not from the browser:
+
+```sql
+SELECT "visibility", "ingestionStatus", count(*)
+FROM "LegalDocument"
+GROUP BY "visibility", "ingestionStatus";
+
+SELECT d."providerDocumentId", d."title", count(c."id") AS active_chunks
+FROM "LegalDocument" d
+JOIN "LegalDocumentChunk" c ON c."documentId" = d."id" AND c."active" = true
+WHERE d."visibility" = 'PUBLIC' AND d."ingestionStatus" = 'INGESTED'
+GROUP BY d."id"
+ORDER BY d."title";
+```
+
+When a ready case begins research, NyaayVaad embeds the structured case/query text, retrieves only active chunks belonging to `PUBLIC` and `INGESTED` documents, creates owner-scoped `CaseLegalDocument` links, and persists normal `ResearchResult` and `ResearchEvidence` rows. Report generation therefore consumes the same traceable evidence contract as live research.
+
+### Optional live Indian Kanoon mode
+
+To restore on-demand search/fetch behavior:
+
+```text
+RESEARCH_SOURCE_MODE=live_indian_kanoon
+INDIAN_KANOON_API_TOKEN=...
+INDIAN_KANOON_API_BASE_URL=https://api.indiankanoon.org
+```
+
+The live mode keeps bounded concurrency, timeouts, retries, canonical deduplication, and the same durable job lifecycle. A missing token in live mode fails environment validation at startup.
 
 ## Architecture
 
@@ -177,14 +252,15 @@ The PDF tests generate real bytes and extract their text with `pdf-parse`.
 
 ## Live report smoke test
 
-1. Configure real Supabase, PostgreSQL, Groq, Indian Kanoon, and Gemini variables; deploy migrations.
-2. Complete intake and research until the case is `RESEARCH_COMPLETE` with persisted evidence.
-3. Select **Generate report** and observe `PENDING → RUNNING → REPORT_COMPLETE`.
-4. Open the report, inspect citation disclosures, and download the PDF.
-5. Regenerate explicitly and confirm both versions remain readable.
-6. To verify recovery, interrupt after `202`, then use **Resume report** for pending or an expired lease.
+1. Configure real Supabase, PostgreSQL, Groq, and Gemini variables; deploy migrations.
+2. In `preloaded_corpus` mode, ingest public judgments locally as described above. In live mode, configure a working Indian Kanoon token instead.
+3. Complete intake and research until the case is `RESEARCH_COMPLETE` with persisted evidence.
+4. Select **Generate report** and observe `PENDING → RUNNING → REPORT_COMPLETE`.
+5. Open the report, inspect citation disclosures, and download the PDF.
+6. Regenerate explicitly and confirm both versions remain readable.
+7. To verify recovery, interrupt after `202`, then use **Resume report** for pending or an expired lease.
 
-A real Gemini or Indian Kanoon integration is considered verified only when genuine credentials were present and an actual request succeeded.
+A real Gemini or Indian Kanoon integration is considered verified only when genuine credentials were present and an actual request succeeded. Preloaded-corpus verification is reported separately from live Indian Kanoon verification.
 
 ## Deferred
 

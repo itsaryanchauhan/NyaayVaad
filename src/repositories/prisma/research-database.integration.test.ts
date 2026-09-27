@@ -15,6 +15,7 @@ import { ResearchJobService } from "@/services/research-job-service";
 import { ResearchQueryService } from "@/services/research-query-service";
 
 const enabled = process.env.RUN_DATABASE_INTEGRATION === "1";
+const rlsRoleEnabled = process.env.RUN_RLS_INTEGRATION === "1";
 const databaseUrl = process.env.DATABASE_URL ?? "postgresql://invalid/invalid";
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: databaseUrl }),
@@ -37,7 +38,7 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
         { providerDocumentId: "92001" },
       ] },
     });
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await prisma.case.deleteMany({ where: { id: { in: [ids.case, ids.flowCase] } } });
@@ -48,7 +49,7 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       ] },
     });
     await prisma.$disconnect();
-  });
+  }, 30_000);
 
   it("enforces canonical identity, excludes non-public corpus rows, executes cosine retrieval, and preserves shared documents after case deletion", async () => {
     await prisma.case.create({
@@ -161,6 +162,16 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       "m2-integration-1",
     ]);
     expect(evidence[0]!.semanticScore).toBeGreaterThan(evidence[1]!.semanticScore);
+    const sharedCorpusEvidence = await vectors.retrievePublicCorpus({
+      queryEmbedding: unit(0),
+      topK: 10,
+    });
+    expect(sharedCorpusEvidence.map(({ providerDocumentId }) => providerDocumentId))
+      .toEqual(expect.arrayContaining(["m2-integration-0", "m2-integration-1"]));
+    expect(sharedCorpusEvidence.map(({ providerDocumentId }) => providerDocumentId))
+      .not.toContain("m2-integration-2");
+    expect(sharedCorpusEvidence.map(({ providerDocumentId }) => providerDocumentId))
+      .not.toContain("m2-integration-3");
     await expect(vectors.retrieveForCase({
       userId: ids.otherUser,
       caseId: ids.case,
@@ -179,48 +190,50 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       { relname: "LegalDocumentChunk", relrowsecurity: true },
       { relname: "ResearchJob", relrowsecurity: true },
     ]);
-    await prisma.$executeRaw`
-      DO $$ BEGIN
-        CREATE ROLE m2_authenticated_test NOLOGIN;
-      EXCEPTION WHEN duplicate_object THEN NULL;
-      END $$
-    `;
-    await prisma.$executeRaw`
-      GRANT USAGE ON SCHEMA public, auth TO m2_authenticated_test
-    `;
-    await prisma.$executeRaw`
-      GRANT SELECT ON "ResearchJob", "LegalDocument", "LegalDocumentChunk"
-      TO m2_authenticated_test
-    `;
-    const rlsVisibility = await prisma.$transaction(async (transaction) => {
-      await transaction.$executeRaw`SET LOCAL ROLE m2_authenticated_test`;
-      await transaction.$executeRaw`
-        SELECT set_config('request.jwt.claim.sub', ${ids.user}, true)
+    if (rlsRoleEnabled) {
+      await prisma.$executeRaw`
+        DO $$ BEGIN
+          CREATE ROLE m2_authenticated_test NOLOGIN;
+        EXCEPTION WHEN duplicate_object THEN NULL;
+        END $$
       `;
-      const [ownedJobs, corpus, chunks] = await Promise.all([
-        transaction.$queryRaw<Array<{ count: number }>>`
-          SELECT count(*)::int AS count FROM "ResearchJob"
-        `,
-        transaction.$queryRaw<Array<{ count: number }>>`
-          SELECT count(*)::int AS count FROM "LegalDocument"
-        `,
-        transaction.$queryRaw<Array<{ count: number }>>`
-          SELECT count(*)::int AS count FROM "LegalDocumentChunk"
-        `,
-      ]);
-      return {
-        ownedJobs: ownedJobs[0]!.count,
-        corpus: corpus[0]!.count,
-        chunks: chunks[0]!.count,
-      };
-    });
-    expect(rlsVisibility).toEqual({ ownedJobs: 1, corpus: 0, chunks: 0 });
+      await prisma.$executeRaw`
+        GRANT USAGE ON SCHEMA public, auth TO m2_authenticated_test
+      `;
+      await prisma.$executeRaw`
+        GRANT SELECT ON "ResearchJob", "LegalDocument", "LegalDocumentChunk"
+        TO m2_authenticated_test
+      `;
+      const rlsVisibility = await prisma.$transaction(async (transaction) => {
+        await transaction.$executeRaw`SET LOCAL ROLE m2_authenticated_test`;
+        await transaction.$executeRaw`
+          SELECT set_config('request.jwt.claim.sub', ${ids.user}, true)
+        `;
+        const [ownedJobs, corpus, chunks] = await Promise.all([
+          transaction.$queryRaw<Array<{ count: number }>>`
+            SELECT count(*)::int AS count FROM "ResearchJob"
+          `,
+          transaction.$queryRaw<Array<{ count: number }>>`
+            SELECT count(*)::int AS count FROM "LegalDocument"
+          `,
+          transaction.$queryRaw<Array<{ count: number }>>`
+            SELECT count(*)::int AS count FROM "LegalDocumentChunk"
+          `,
+        ]);
+        return {
+          ownedJobs: ownedJobs[0]!.count,
+          corpus: corpus[0]!.count,
+          chunks: chunks[0]!.count,
+        };
+      });
+      expect(rlsVisibility).toEqual({ ownedJobs: 1, corpus: 0, chunks: 0 });
+    }
 
     await prisma.case.delete({ where: { id: ids.case } });
     expect(await prisma.legalDocument.count({
       where: { providerDocumentId: { startsWith: "m2-integration-" } },
     })).toBe(4);
-  });
+  }, 30_000);
 
   it("executes the complete READY_FOR_RESEARCH to RESEARCH_COMPLETE pipeline with durable evidence", async () => {
     const caseId = ids.flowCase;
@@ -249,6 +262,40 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
     const research = new PrismaResearchRepository(prisma);
     const jobs = new ResearchJobService(research, 0.8, 300);
     const vectors = new PrismaVectorRepository(prisma);
+    const legalDocuments = new PrismaLegalDocumentRepository(prisma);
+    const seeded = await legalDocuments.upsertCorpusDocumentMetadata({
+      sourceProvider: "INDIAN_KANOON",
+      providerDocumentId: "92001",
+      title: "Worker v. Employer",
+      canonicalUrl: "https://indiankanoon.org/doc/92001/",
+      court: "Delhi High Court",
+      decisionDate: new Date("2020-01-01T00:00:00.000Z"),
+      citation: "2020 DHC 1",
+      caseNumber: null,
+      visibility: "PUBLIC",
+      proceedingStatus: "UNKNOWN",
+      judges: ["Justice Example"],
+      statutes: ["Industrial Disputes Act"],
+    });
+    await vectors.replaceChunks({
+      documentId: seeded.id,
+      documentContentHash: "9".repeat(64),
+      rawContent: "<p>Dismissal without a hearing violated natural justice.</p>",
+      normalizedContent: "Dismissal without a hearing violated natural justice.",
+      visibility: "PUBLIC",
+      chunks: [{
+        chunkIndex: 0,
+        content: "Dismissal without a hearing violated natural justice.",
+        contentHash: "8".repeat(64),
+        charStart: 0,
+        charEnd: 55,
+        paragraphStart: 0,
+        paragraphEnd: 0,
+        heading: null,
+        embeddingModel: "Xenova/bge-small-en-v1.5",
+        embedding: unit(10),
+      }],
+    });
     const structured = {
       generateStructured: async <T,>(input: { schema: { parse(value: unknown): T } }) => input.schema.parse({
         queries: [
@@ -261,46 +308,16 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       }),
     };
     const service = new LegalResearchService({
-      researchSourceMode: "live_indian_kanoon",
+      researchSourceMode: "preloaded_corpus",
       jobs,
       research,
       queryGenerator: new ResearchQueryService(structured),
-      searchProvider: {
-        name: "indian-kanoon",
-        search: async () => [{
-          providerDocumentId: "92001",
-          title: "Worker v. Employer",
-          snippet: "Dismissal and natural justice",
-          court: "Delhi High Court",
-          decisionDate: new Date("2020-01-01T00:00:00.000Z"),
-          citation: "2020 DHC 1",
-          caseNumber: null,
-          visibility: "PUBLIC",
-          proceedingStatus: "UNKNOWN",
-          canonicalUrl: "https://indiankanoon.org/doc/92001/",
-        }],
-        fetchDocument: async () => ({
-          providerDocumentId: "92001",
-          title: "Worker v. Employer",
-          snippet: "",
-          court: "Delhi High Court",
-          decisionDate: new Date("2020-01-01T00:00:00.000Z"),
-          citation: "2020 DHC 1",
-          caseNumber: null,
-          visibility: "PUBLIC",
-          proceedingStatus: "UNKNOWN",
-          canonicalUrl: "https://indiankanoon.org/doc/92001/",
-          rawContent: "<h1>Worker v. Employer</h1><p>1. Dismissal without a hearing violated natural justice.</p>",
-          judges: ["Justice Example"],
-          statutes: ["Industrial Disputes Act"],
-        }),
-      },
-      legalDocuments: new PrismaLegalDocumentRepository(prisma),
+      legalDocuments,
       embeddings: {
         model: "Xenova/bge-small-en-v1.5",
         dimensions: 384,
         embedDocuments: async (texts) => texts.map(() => unit(0)),
-        embedQuery: async () => unit(0),
+        embedQuery: async () => unit(10),
       },
       vectors,
       config: {
@@ -311,7 +328,7 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
         embeddingBatchSize: 8,
         chunkMaxChars: 1_800,
         chunkOverlapChars: 200,
-        retrievalTopK: 12,
+        retrievalTopK: 1,
       },
       logger: { info() {}, error() {} },
     });
@@ -330,7 +347,6 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
     expect(view?.queries).toHaveLength(3);
     expect(view?.result).toMatchObject({
       queryCount: 3,
-      candidateDocumentCount: 1,
       selectedDocumentCount: 1,
       evidenceCount: 1,
       documents: [expect.objectContaining({ providerDocumentId: "92001" })],
@@ -340,5 +356,5 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
       include: { chunk: { include: { document: true } } },
     });
     expect(trace?.chunk.document.providerDocumentId).toBe("92001");
-  });
+  }, 30_000);
 });

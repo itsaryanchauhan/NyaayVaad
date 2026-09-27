@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "documents": [
+    {
+      "provider": "INDIAN_KANOON",
+      "providerDocumentId": "synthetic-1234567",
+      "canonicalUrl": "https://indiankanoon.org/doc/1234567/",
+      "title": "Synthetic Appellant v. Synthetic Respondent",
+      "contentFile": "documents/1234567.html",
+      "contentFormat": "html",
+      "visibility": "PUBLIC",
+      "court": "Supreme Court of India",
+      "decisionDate": "2020-01-02",
+      "citation": null,
+      "caseNumber": null,
+      "proceedingStatus": "UNKNOWN",
+      "judges": [],
+      "statutes": []
+    }
+  ]
+}
