@@ -42,7 +42,17 @@ const corpusDocumentSchema = z
     judges: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
     statutes: z.array(z.string().trim().min(1).max(300)).max(100).default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((document, context) => {
+    const expectedPath = `/doc/${encodeURIComponent(document.providerDocumentId)}/`;
+    if (new URL(document.canonicalUrl).pathname !== expectedPath) {
+      context.addIssue({
+        code: "custom",
+        path: ["canonicalUrl"],
+        message: "Canonical URL must identify the provider document id",
+      });
+    }
+  });
 
 export const corpusManifestSchema = z
   .object({

@@ -75,6 +75,7 @@ describe("loadCorpusManifest", () => {
   it.each([
     ["unknown version", [validDocument()], 2],
     ["untrusted canonical URL", [validDocument({ canonicalUrl: "https://example.com/doc/12345/" })], 1],
+    ["canonical URL for a different provider document", [validDocument({ canonicalUrl: "https://indiankanoon.org/doc/99999/" })], 1],
     ["remote content path", [validDocument({ contentFile: "https://example.com/judgment.html" })], 1],
     ["invalid visibility", [validDocument({ visibility: "MAYBE" })], 1],
     ["invalid date", [validDocument({ decisionDate: "2020-99-99" })], 1],
