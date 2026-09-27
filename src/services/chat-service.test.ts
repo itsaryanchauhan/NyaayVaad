@@ -158,6 +158,10 @@ describe("ChatService", () => {
     expect(result.assistantMessage).toEqual(fixture.messages[1]);
     expect(result.assistantMessage.inReplyToMessageId).toBe(result.userMessage.id);
     expect(fixture.messages.map(({ role }) => role)).toEqual(["USER", "ASSISTANT"]);
+    expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({
+      maxOutputTokens: 300,
+      system: expect.stringContaining("two to four short sentences"),
+    }));
   });
 
   it("throws a safe typed delivery error while retaining the persisted user message", async () => {

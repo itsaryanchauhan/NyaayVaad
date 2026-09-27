@@ -12,7 +12,7 @@ export class GroqChatProvider implements ChatProvider {
     const content = await this.client.complete([
       { role: "system", content: input.system },
       ...input.messages,
-    ]);
+    ], { maxOutputTokens: input.maxOutputTokens });
     return { content, provider: "groq", model: this.client.model };
   }
 }

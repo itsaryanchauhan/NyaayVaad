@@ -8,6 +8,7 @@ export interface ChatMessage {
 export interface ChatInput {
   system: string;
   messages: ChatMessage[];
+  maxOutputTokens?: number;
 }
 
 export interface ChatOutput {

@@ -15,14 +15,14 @@ export class GroqStructuredProvider implements StructuredProvider {
         { role: "system", content: input.system },
         { role: "user", content: input.prompt },
       ],
-      true,
+      { structured: true },
     );
 
     try {
       return input.schema.parse(JSON.parse(content));
     } catch (error) {
       throw new AppError(
-        "PROVIDER_FAILURE",
+        "PROVIDER_MALFORMED_RESPONSE",
         `The AI returned an invalid ${input.schemaName} response.`,
         502,
         true,

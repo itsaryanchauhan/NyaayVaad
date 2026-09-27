@@ -99,6 +99,7 @@ export class ChatService {
       const context = await this.memory.loadContext(userId, ownedCase.id);
       const assistant = await this.chatProvider.generate({
         system: intakeSystemPrompt,
+        maxOutputTokens: 300,
         messages: [
           {
             role: "user",

@@ -21,6 +21,13 @@ export interface GroqMessage {
   content: string;
 }
 
+export interface GroqCompleteOptions {
+  structured?: boolean;
+  maxOutputTokens?: number;
+}
+
+const MAX_OUTPUT_TOKENS = 1_024;
+
 export class GroqClient {
   private readonly fetcher: typeof fetch;
 
@@ -32,7 +39,19 @@ export class GroqClient {
     return this.config.model;
   }
 
-  async complete(messages: GroqMessage[], structured = false): Promise<string> {
+  async complete(
+    messages: GroqMessage[],
+    options: GroqCompleteOptions = {},
+  ): Promise<string> {
+    const structured = options.structured ?? false;
+    if (
+      options.maxOutputTokens !== undefined &&
+      (!Number.isInteger(options.maxOutputTokens) ||
+        options.maxOutputTokens < 1 ||
+        options.maxOutputTokens > MAX_OUTPUT_TOKENS)
+    ) {
+      throw new AppError("INVALID_INPUT", "The AI output limit is invalid.", 400);
+    }
     let response: Response;
     try {
       response = await this.fetcher("https://api.groq.com/openai/v1/chat/completions", {
@@ -46,16 +65,26 @@ export class GroqClient {
           messages,
           temperature: structured ? 0 : 0.35,
           ...(structured ? { response_format: { type: "json_object" } } : {}),
+          ...(options.maxOutputTokens !== undefined
+            ? { max_tokens: options.maxOutputTokens }
+            : {}),
         }),
         signal: AbortSignal.timeout(30_000),
       });
     } catch (error) {
+      if (isTimeoutError(error)) {
+        throw new AppError(
+          "PROVIDER_TIMEOUT",
+          "The AI service timed out. Please retry.",
+          504,
+          true,
+        );
+      }
       throw new AppError(
-        "PROVIDER_FAILURE",
+        "PROVIDER_UNAVAILABLE",
         "The AI service is temporarily unavailable.",
         503,
         true,
-        { cause: error },
       );
     }
 
@@ -64,6 +93,22 @@ export class GroqClient {
         "PROVIDER_RATE_LIMITED",
         "The AI service is busy. Please retry shortly.",
         429,
+        true,
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        "PROVIDER_CONFIGURATION",
+        "The AI service is not configured correctly.",
+        503,
+        false,
+      );
+    }
+    if (response.status >= 500) {
+      throw new AppError(
+        "PROVIDER_UNAVAILABLE",
+        "The AI service is temporarily unavailable.",
+        503,
         true,
       );
     }
@@ -78,7 +123,12 @@ export class GroqClient {
 
     const text = await response.text();
     if (text.length > 100_000) {
-      throw new AppError("PROVIDER_FAILURE", "The AI response was invalid.", 502, true);
+      throw new AppError(
+        "PROVIDER_MALFORMED_RESPONSE",
+        "The AI response was invalid.",
+        502,
+        true,
+      );
     }
 
     try {
@@ -86,7 +136,7 @@ export class GroqClient {
       return parsed.choices[0]!.message.content;
     } catch (error) {
       throw new AppError(
-        "PROVIDER_FAILURE",
+        "PROVIDER_MALFORMED_RESPONSE",
         "The AI response was invalid.",
         502,
         true,
@@ -94,4 +144,9 @@ export class GroqClient {
       );
     }
   }
+}
+
+function isTimeoutError(error: unknown) {
+  if (typeof error !== "object" || error === null || !("name" in error)) return false;
+  return error.name === "TimeoutError" || error.name === "AbortError";
 }
