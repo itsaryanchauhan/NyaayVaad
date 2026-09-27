@@ -12,6 +12,8 @@ function message(index: number): MessageRecord {
     content: `Message ${index}`,
     provider: null,
     model: null,
+    clientRequestId: null,
+    inReplyToMessageId: null,
     createdAt: new Date(Date.UTC(2026, 8, 20, 0, index)),
   };
 }

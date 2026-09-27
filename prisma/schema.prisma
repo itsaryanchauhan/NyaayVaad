@@ -174,10 +174,15 @@ model Message {
   content       String
   provider      String?
   model         String?
+  clientRequestId     String?
+  inReplyToMessageId  String?     @unique @db.Uuid
   createdAt     DateTime    @default(now()) @db.Timestamptz(6)
   case          Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  inReplyTo     Message?     @relation("MessageReplies", fields: [inReplyToMessageId], references: [id], onDelete: SetNull)
+  replies       Message[]    @relation("MessageReplies")
   summaryMarker ConversationSummary[] @relation("SummaryCheckpoint")
 
+  @@unique([caseId, clientRequestId])
   @@index([caseId, createdAt, id])
 }
 

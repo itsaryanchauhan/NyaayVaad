@@ -53,6 +53,8 @@ function harness(chatProvider: ChatProvider) {
         content: input.content,
         provider: input.provider ?? null,
         model: input.model ?? null,
+        clientRequestId: null,
+        inReplyToMessageId: null,
         createdAt: new Date(),
       };
       saved.push(record);

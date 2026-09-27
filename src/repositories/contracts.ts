@@ -48,6 +48,8 @@ export interface MessageRecord {
   content: string;
   provider: string | null;
   model: string | null;
+  clientRequestId: string | null;
+  inReplyToMessageId: string | null;
   createdAt: Date;
 }
 
@@ -508,6 +510,31 @@ export interface CaseRepository {
       model?: string;
     },
   ): Promise<MessageRecord>;
+  saveUserMessageOwned(
+    userId: string,
+    caseId: string,
+    input: { content: string; clientRequestId: string },
+  ): Promise<{ message: MessageRecord; created: boolean }>;
+  saveAssistantReplyOwned(
+    userId: string,
+    caseId: string,
+    input: {
+      inReplyToMessageId: string;
+      content: string;
+      provider: string;
+      model: string;
+    },
+  ): Promise<{ message: MessageRecord; created: boolean }>;
+  findAssistantReplyOwned(
+    userId: string,
+    caseId: string,
+    userMessageId: string,
+  ): Promise<MessageRecord | null>;
+  findRetryableUserMessageOwned(
+    userId: string,
+    caseId: string,
+    userMessageId: string,
+  ): Promise<MessageRecord | null>;
   updateProfileAndStatusOwned(
     userId: string,
     caseId: string,
