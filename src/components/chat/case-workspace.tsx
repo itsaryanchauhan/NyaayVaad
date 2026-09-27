@@ -21,12 +21,14 @@ interface CaseWorkspaceProps {
 
 interface MessageResponse {
   data?: {
-    message: ChatMessageView;
+    userMessage: ChatMessageView;
+    assistantMessage: ChatMessageView;
     profile: CaseProfileState;
     status: CaseStatusValue;
     warnings: string[];
   };
-  error?: { message?: string };
+  error?: { message?: string; retryable?: boolean };
+  persistedUserMessage?: ChatMessageView;
 }
 
 export function CaseWorkspace({
@@ -44,6 +46,11 @@ export function CaseWorkspace({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [warning, setWarning] = useState<string>();
+  const [retryMessageId, setRetryMessageId] = useState<string>();
+  const [failedSend, setFailedSend] = useState<{
+    content: string;
+    clientRequestId: string;
+  }>();
   const updateStatus = useCallback((next: CaseStatusValue) => setStatus(next), []);
 
   async function send() {
@@ -52,34 +59,92 @@ export function CaseWorkspace({
     setPending(true);
     setError(undefined);
     setWarning(undefined);
+    setRetryMessageId(undefined);
+    const clientRequestId = failedSend?.content === content
+      ? failedSend.clientRequestId
+      : crypto.randomUUID();
+    const optimisticId = `optimistic-${clientRequestId}`;
+    const optimisticMessage: ChatMessageView = {
+      id: optimisticId,
+      role: "USER",
+      content,
+      createdAt: new Date().toISOString(),
+      clientRequestId,
+    };
+    setMessages((current) => [...current, optimisticMessage]);
+    setDraft("");
 
     try {
       const response = await fetch(`/api/cases/${caseId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, clientRequestId }),
       });
       const body = (await response.json()) as MessageResponse;
       if (!response.ok || !body.data) {
         setError(body.error?.message ?? "Message could not be sent. Try again.");
+        if (body.persistedUserMessage) {
+          setMessages((current) => current.map((message) =>
+            message.id === optimisticId ? body.persistedUserMessage! : message));
+          if (body.error?.retryable) setRetryMessageId(body.persistedUserMessage.id);
+          setFailedSend(undefined);
+        } else {
+          setMessages((current) => current.filter((message) => message.id !== optimisticId));
+          setDraft(content);
+          setFailedSend({ content, clientRequestId });
+        }
         return;
       }
 
-      const userMessage: ChatMessageView = {
-        id: `local-${Date.now()}`,
-        role: "USER",
-        content,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((current) => [...current, userMessage, body.data!.message]);
+      setMessages((current) => {
+        const reconciled = current.map((message) =>
+          message.id === optimisticId ? body.data!.userMessage : message);
+        return reconciled.some(({ id }) => id === body.data!.assistantMessage.id)
+          ? reconciled
+          : [...reconciled, body.data!.assistantMessage];
+      });
       setProfile(body.data.profile);
       setStatus(body.data.status);
-      setDraft("");
+      setFailedSend(undefined);
       if (body.data.warnings.length > 0) {
         setWarning("The reply was saved, but part of the case profile could not be refreshed.");
       }
     } catch {
+      setMessages((current) => current.filter((message) => message.id !== optimisticId));
+      setDraft(content);
+      setFailedSend({ content, clientRequestId });
       setError("The service could not be reached. Your saved conversation will be available after refresh.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function retryResponse() {
+    if (!retryMessageId || pending) return;
+    setPending(true);
+    setError(undefined);
+    setWarning(undefined);
+    try {
+      const response = await fetch(
+        `/api/cases/${caseId}/messages/${retryMessageId}/retry`,
+        { method: "POST" },
+      );
+      const body = (await response.json()) as MessageResponse;
+      if (!response.ok || !body.data) {
+        setError(body.error?.message ?? "The response could not be retried.");
+        return;
+      }
+      setMessages((current) => current.some(({ id }) => id === body.data!.assistantMessage.id)
+        ? current
+        : [...current, body.data!.assistantMessage]);
+      setProfile(body.data.profile);
+      setStatus(body.data.status);
+      setRetryMessageId(undefined);
+      if (body.data.warnings.length > 0) {
+        setWarning("The reply was saved, but part of the case profile could not be refreshed.");
+      }
+    } catch {
+      setError("The service could not be reached. Retry the response when the connection returns.");
     } finally {
       setPending(false);
     }
@@ -90,6 +155,13 @@ export function CaseWorkspace({
       <section className="chat-panel" aria-label="Case conversation">
         <MessageList messages={messages} />
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
+        {retryMessageId ? (
+          <div className="retry-response">
+            <button className="text-button" type="button" onClick={retryResponse} disabled={pending}>
+              {pending ? "Retrying…" : "Retry response"}
+            </button>
+          </div>
+        ) : null}
         {warning ? <p className="inline-warning" role="status">{warning}</p> : null}
         <MessageComposer value={draft} pending={pending} onChange={setDraft} onSubmit={send} />
       </section>

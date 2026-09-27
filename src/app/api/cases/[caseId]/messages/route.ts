@@ -2,6 +2,7 @@ import { sendMessageSchema } from "@/domain/messages";
 import { requireUser } from "@/lib/auth/user";
 import {
   dataResponse,
+  chatDeliveryErrorResponse,
   errorResponse,
   parseCaseId,
   parseJson,
@@ -28,10 +29,10 @@ export async function POST(request: Request, context: RouteContext) {
     const caseId = parseCaseId((await context.params).caseId);
     const input = await parseJson(request, sendMessageSchema);
     return dataResponse(
-      await createServices().chatService.sendMessage(user.id, caseId, input.content),
+      await createServices().chatService.sendMessage(user.id, caseId, input),
       201,
     );
   } catch (error) {
-    return errorResponse(error);
+    return chatDeliveryErrorResponse(error);
   }
 }

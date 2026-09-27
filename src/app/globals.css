@@ -141,6 +141,7 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .empty-chat span { color: var(--muted); line-height: 1.6; }
 .inline-error, .inline-warning { margin: 0 1.25rem .75rem; border-left: 3px solid currentColor; padding: .6rem .8rem; background: #fff7f7; }
 .inline-warning { color: var(--warning); background: #fff9eb; font-size: .9rem; }
+.retry-response { display: flex; justify-content: flex-end; padding: 0 1.25rem .75rem; }
 .composer { border-top: 1px solid var(--line); padding: 1rem; background: #fbfcfb; }
 .composer textarea { border: 0; resize: none; width: 100%; padding: .45rem; color: var(--ink); background: transparent; line-height: 1.5; }
 .composer textarea:focus { outline: 0; }

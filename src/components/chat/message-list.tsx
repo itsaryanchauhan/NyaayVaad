@@ -9,6 +9,8 @@ export interface ChatMessageView {
   role: "USER" | "ASSISTANT";
   content: string;
   createdAt: string;
+  clientRequestId?: string | null;
+  inReplyToMessageId?: string | null;
 }
 
 export function MessageList({ messages }: { messages: ChatMessageView[] }) {
@@ -30,7 +32,11 @@ export function MessageList({ messages }: { messages: ChatMessageView[] }) {
   return (
     <div className="message-list" aria-live="polite">
       {messages.map((message) => (
-        <article className={`message ${message.role.toLowerCase()}`} key={message.id}>
+        <article
+          className={`message ${message.role.toLowerCase()}`}
+          data-message-id={message.id}
+          key={message.id}
+        >
           <p className="message-author">{message.role === "USER" ? "You" : "NyaayVaad"}</p>
           <MessageContent content={message.content} />
         </article>

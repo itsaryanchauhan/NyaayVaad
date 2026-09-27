@@ -62,7 +62,8 @@ describe("CaseWorkspace", () => {
   });
 
   it("prevents duplicate sends while a request is pending", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    const fetchMock = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", fetchMock);
     render(
       <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
     );
@@ -72,7 +73,10 @@ describe("CaseWorkspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
+    expect(screen.getByText("I was dismissed yesterday.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Sending…" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("appends the assistant reply and renders the updated profile", async () => {
@@ -82,7 +86,14 @@ describe("CaseWorkspace", () => {
         new Response(
           JSON.stringify({
             data: {
-              message: {
+              userMessage: {
+                id: "user-1",
+                role: "USER",
+                content: "I was dismissed yesterday.",
+                createdAt: "2026-09-20T00:00:00.000Z",
+                clientRequestId: "request-1",
+              },
+              assistantMessage: {
                 id: "assistant-1",
                 role: "ASSISTANT",
                 content: "Which city did this happen in?",
@@ -114,16 +125,28 @@ describe("CaseWorkspace", () => {
     await waitFor(() => {
       expect(screen.getByText("Which city did this happen in?")).toBeInTheDocument();
     });
+    expect(document.querySelector('[data-message-id="user-1"]')).not.toBeNull();
+    expect(screen.getAllByText("I was dismissed yesterday.")).toHaveLength(1);
     expect(screen.getByText("Wrongful termination")).toBeInTheDocument();
     expect(screen.getByText("30% complete")).toBeInTheDocument();
   });
 
-  it("shows a safe API error and keeps the draft available for retry", async () => {
+  it("retains the authoritative persisted user message and offers assistant retry", async () => {
+    const persistedUserMessage = {
+      id: "persisted-user-1",
+      role: "USER",
+      content: "My details",
+      createdAt: "2026-09-20T00:00:00.000Z",
+      clientRequestId: "request-1",
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
         new Response(
-          JSON.stringify({ error: { message: "The AI service is busy. Please retry shortly." } }),
+          JSON.stringify({
+            error: { message: "The AI service is busy. Please retry shortly.", retryable: true },
+            persistedUserMessage,
+          }),
           { status: 429, headers: { "Content-Type": "application/json" } },
         ),
       ),
@@ -139,6 +162,71 @@ describe("CaseWorkspace", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("AI service is busy");
     });
+    expect(input).toHaveValue("");
+    expect(document.querySelector('[data-message-id="persisted-user-1"]')).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Retry response" })).toBeInTheDocument();
+  });
+
+  it("retries the assistant only and appends the authoritative reply", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        error: { message: "The AI service is busy.", retryable: true },
+        persistedUserMessage: {
+          id: "persisted-user-1",
+          role: "USER",
+          content: "My details",
+          createdAt: "2026-09-20T00:00:00.000Z",
+        },
+      }), { status: 429, headers: { "Content-Type": "application/json" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: {
+          userMessage: {
+            id: "persisted-user-1",
+            role: "USER",
+            content: "My details",
+            createdAt: "2026-09-20T00:00:00.000Z",
+          },
+          assistantMessage: {
+            id: "assistant-1",
+            role: "ASSISTANT",
+            content: "Which city did this happen in?",
+            createdAt: "2026-09-20T00:00:01.000Z",
+          },
+          profile,
+          status: "INTAKE",
+          warnings: [],
+        },
+      }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
+    );
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "My details" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await screen.findByRole("button", { name: "Retry response" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry response" }));
+
+    await screen.findByText("Which city did this happen in?");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/cases/case-id/messages/persisted-user-1/retry",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(screen.queryByRole("button", { name: "Retry response" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("My details")).toHaveLength(1);
+  });
+
+  it("restores the draft after a transport failure with no authoritative response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network down"); }));
+    render(
+      <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
+    );
+    const input = screen.getByLabelText("Message");
+    fireEvent.change(input, { target: { value: "My details" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("could not be reached"));
     expect(input).toHaveValue("My details");
+    expect(screen.queryByRole("button", { name: "Retry response" })).not.toBeInTheDocument();
   });
 });

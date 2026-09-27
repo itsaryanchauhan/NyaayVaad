@@ -41,6 +41,7 @@ export class ChatService {
     if (!ownedCase || !ownedCase.profile) {
       throw new AppError("NOT_FOUND", "Case not found.", 404);
     }
+    const caseWithProfile = { ...ownedCase, profile: ownedCase.profile };
 
     const savedUser = await this.cases.saveUserMessageOwned(userId, caseId, {
       content: input.content,
@@ -52,9 +53,9 @@ export class ChatService {
       savedUser.message.id,
     );
     if (existingReply) {
-      return this.existingReplyResult(ownedCase, savedUser.message, existingReply);
+      return this.existingReplyResult(caseWithProfile, savedUser.message, existingReply);
     }
-    return this.generateReplyForMessage(userId, ownedCase, savedUser.message);
+    return this.generateReplyForMessage(userId, caseWithProfile, savedUser.message);
   }
 
   async retryAssistant(userId: string, caseId: string, userMessageId: string) {
@@ -62,6 +63,7 @@ export class ChatService {
     if (!ownedCase || !ownedCase.profile) {
       throw new AppError("NOT_FOUND", "Case not found.", 404);
     }
+    const caseWithProfile = { ...ownedCase, profile: ownedCase.profile };
     const existingReply = await this.cases.findAssistantReplyOwned(
       userId,
       caseId,
@@ -74,7 +76,7 @@ export class ChatService {
         userMessageId,
       );
       if (!userMessage) throw new AppError("NOT_FOUND", "Message not found.", 404);
-      return this.existingReplyResult(ownedCase, userMessage, existingReply);
+      return this.existingReplyResult(caseWithProfile, userMessage, existingReply);
     }
     const userMessage = await this.cases.findRetryableUserMessageOwned(
       userId,
@@ -84,7 +86,7 @@ export class ChatService {
     if (!userMessage) {
       throw new AppError("NOT_FOUND", "Message not found.", 404);
     }
-    return this.generateReplyForMessage(userId, ownedCase, userMessage);
+    return this.generateReplyForMessage(userId, caseWithProfile, userMessage);
   }
 
   private async generateReplyForMessage(

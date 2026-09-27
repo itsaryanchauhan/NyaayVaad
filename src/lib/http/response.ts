@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { ZodType } from "zod";
 
 import { AppError, toSafeError } from "@/domain/errors";
+import { ChatDeliveryError } from "@/domain/messages";
 
 export function dataResponse<T>(data: T, status = 200) {
   return NextResponse.json({ data }, { status });
@@ -16,6 +17,22 @@ export function errorResponse(error: unknown) {
         message: safe.message,
         retryable: safe.retryable,
       },
+    },
+    { status: safe.status },
+  );
+}
+
+export function chatDeliveryErrorResponse(error: unknown) {
+  if (!(error instanceof ChatDeliveryError)) return errorResponse(error);
+  const safe = toSafeError(error);
+  return NextResponse.json(
+    {
+      error: {
+        code: safe.code,
+        message: safe.message,
+        retryable: safe.retryable,
+      },
+      persistedUserMessage: error.persistedUserMessage,
     },
     { status: safe.status },
   );
