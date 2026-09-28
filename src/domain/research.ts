@@ -54,7 +54,8 @@ export type ResearchCaseStatusValue =
 export function profileMaintainedStatus(
   current: ResearchCaseStatusValue,
   complete: boolean,
+  confirmed = false,
 ): ResearchCaseStatusValue {
   if (current !== "INTAKE" && current !== "READY_FOR_RESEARCH") return current;
-  return complete ? "READY_FOR_RESEARCH" : "INTAKE";
+  return complete && confirmed ? "READY_FOR_RESEARCH" : "INTAKE";
 }

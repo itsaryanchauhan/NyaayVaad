@@ -48,15 +48,16 @@ describe("researchPlanSchema", () => {
 });
 
 describe("profileMaintainedStatus", () => {
-  it("moves intake cases according to profile completeness", () => {
-    expect(profileMaintainedStatus("INTAKE", true)).toBe("READY_FOR_RESEARCH");
-    expect(profileMaintainedStatus("READY_FOR_RESEARCH", false)).toBe("INTAKE");
+  it("requires both profile completeness and explicit confirmation", () => {
+    expect(profileMaintainedStatus("INTAKE", true, false)).toBe("INTAKE");
+    expect(profileMaintainedStatus("INTAKE", true, true)).toBe("READY_FOR_RESEARCH");
+    expect(profileMaintainedStatus("READY_FOR_RESEARCH", false, false)).toBe("INTAKE");
   });
 
   it("preserves every research lifecycle state", () => {
-    expect(profileMaintainedStatus("RESEARCHING", false)).toBe("RESEARCHING");
-    expect(profileMaintainedStatus("RESEARCH_COMPLETE", false)).toBe("RESEARCH_COMPLETE");
-    expect(profileMaintainedStatus("RESEARCH_FAILED", true)).toBe("RESEARCH_FAILED");
+    expect(profileMaintainedStatus("RESEARCHING", false, false)).toBe("RESEARCHING");
+    expect(profileMaintainedStatus("RESEARCH_COMPLETE", false, false)).toBe("RESEARCH_COMPLETE");
+    expect(profileMaintainedStatus("RESEARCH_FAILED", true, true)).toBe("RESEARCH_FAILED");
   });
 });
 

@@ -145,8 +145,8 @@ describe("claimVerificationOutputSchema", () => {
 
 describe("report lifecycle preservation", () => {
   it("does not let case-profile maintenance regress report states", () => {
-    expect(profileMaintainedStatus("GENERATING_REPORT", false)).toBe("GENERATING_REPORT");
-    expect(profileMaintainedStatus("REPORT_COMPLETE", false)).toBe("REPORT_COMPLETE");
-    expect(profileMaintainedStatus("REPORT_FAILED", true)).toBe("REPORT_FAILED");
+    expect(profileMaintainedStatus("GENERATING_REPORT", false, false)).toBe("GENERATING_REPORT");
+    expect(profileMaintainedStatus("REPORT_COMPLETE", false, false)).toBe("REPORT_COMPLETE");
+    expect(profileMaintainedStatus("REPORT_FAILED", true, true)).toBe("REPORT_FAILED");
   });
 });

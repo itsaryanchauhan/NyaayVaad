@@ -147,6 +147,8 @@ const claim: ResearchClaim = {
     desiredOutcome: "Compensation",
     desiredOutcomeConfidence: 0.9,
     completenessScore: 0.9,
+    confirmedAt: null,
+    confirmedHash: null,
     createdAt: now,
     updatedAt: now,
   },

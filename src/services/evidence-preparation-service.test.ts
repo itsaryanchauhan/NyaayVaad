@@ -46,6 +46,8 @@ function claim(): ReportClaim {
       factsConfidence: 0.8,
       desiredOutcomeConfidence: 0.8,
       completenessScore: 0.85,
+      confirmedAt: null,
+      confirmedHash: null,
       createdAt: now,
       updatedAt: now,
     },

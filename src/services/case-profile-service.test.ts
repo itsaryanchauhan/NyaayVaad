@@ -16,12 +16,14 @@ const profile: CaseProfileRecord = {
   desiredOutcome: "Compensation",
   desiredOutcomeConfidence: 0.8,
   completenessScore: 0.7,
+  confirmedAt: null,
+  confirmedHash: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
 
 describe("CaseProfileService", () => {
-  it("fills missing state and marks a sufficiently complete case ready", async () => {
+  it("fills missing state but keeps an unconfirmed complete profile in intake", async () => {
     const statuses: string[] = [];
     const repository = {
       findOwnedById: async () => ({
@@ -62,7 +64,7 @@ describe("CaseProfileService", () => {
 
     expect(updated.jurisdiction).toBe("Delhi");
     expect(updated.completenessScore).toBeGreaterThanOrEqual(0.8);
-    expect(statuses).toEqual(["READY_FOR_RESEARCH"]);
+    expect(statuses).toEqual(["INTAKE"]);
   });
 
   it("does not persist anything when structured extraction fails", async () => {

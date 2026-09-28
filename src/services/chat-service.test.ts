@@ -26,6 +26,8 @@ const emptyProfile: CaseProfileRecord = {
   desiredOutcome: null,
   desiredOutcomeConfidence: 0,
   completenessScore: 0,
+  confirmedAt: null,
+  confirmedHash: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

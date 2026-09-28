@@ -162,6 +162,8 @@ model CaseProfile {
   factsConfidence          Float    @default(0)
   desiredOutcomeConfidence Float    @default(0)
   completenessScore        Float    @default(0)
+  confirmedAt               DateTime? @db.Timestamptz(6)
+  confirmedHash             String?
   createdAt                DateTime @default(now()) @db.Timestamptz(6)
   updatedAt                DateTime @updatedAt @db.Timestamptz(6)
   case                     Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)

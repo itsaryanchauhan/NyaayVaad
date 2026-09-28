@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { createHash } from "node:crypto";
-
 import type { CaseProfileState } from "@/domain/case-profile";
+import { hashIntakeProfile } from "@/domain/intake-review";
 
 const unsafeGeneratedText = /https?:\/\/|<\/?[a-z][^>]*>/i;
 
@@ -241,11 +240,5 @@ export function hashCaseProfile(profile: Pick<
   CaseProfileState,
   "issue" | "jurisdiction" | "facts" | "desiredOutcome"
 >): string {
-  const canonical = JSON.stringify({
-    issue: profile.issue,
-    jurisdiction: profile.jurisdiction,
-    facts: profile.facts,
-    desiredOutcome: profile.desiredOutcome,
-  });
-  return createHash("sha256").update(canonical).digest("hex");
+  return hashIntakeProfile(profile);
 }

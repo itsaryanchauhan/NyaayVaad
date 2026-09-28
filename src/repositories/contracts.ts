@@ -37,6 +37,8 @@ export interface CaseRecord {
 export interface CaseProfileRecord extends CaseProfileState {
   id: string;
   caseId: string;
+  confirmedAt: Date | null;
+  confirmedHash: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
