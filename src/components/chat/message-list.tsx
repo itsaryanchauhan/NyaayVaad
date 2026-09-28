@@ -13,12 +13,18 @@ export interface ChatMessageView {
   inReplyToMessageId?: string | null;
 }
 
-export function MessageList({ messages }: { messages: ChatMessageView[] }) {
+export function MessageList({
+  messages,
+  intakeReady = false,
+}: {
+  messages: ChatMessageView[];
+  intakeReady?: boolean;
+}) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
-  }, [messages]);
+  }, [messages, intakeReady]);
 
   if (messages.length === 0) {
     return (
@@ -41,6 +47,12 @@ export function MessageList({ messages }: { messages: ChatMessageView[] }) {
           <MessageContent content={message.content} />
         </article>
       ))}
+      {intakeReady ? (
+        <aside className="intake-ready-message" role="status" aria-label="Intake complete">
+          <strong>Intake complete</strong>
+          <span>Enough information has been collected to begin legal research.</span>
+        </aside>
+      ) : null}
       <div ref={endRef} />
     </div>
   );

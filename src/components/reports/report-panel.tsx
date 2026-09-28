@@ -20,6 +20,7 @@ export type ReportViewClient = Omit<ReportView, "job" | "latestReport" | "versio
 interface ReportPanelProps {
   caseId: string;
   caseStatus: CaseStatusValue;
+  hasResearchEvidence: boolean;
   initialReport: ReportViewClient;
   onStatusChange(status: CaseStatusValue): void;
 }
@@ -32,6 +33,7 @@ interface ApiBody {
 export function ReportPanel({
   caseId,
   caseStatus,
+  hasResearchEvidence,
   initialReport,
   onStatusChange,
 }: ReportPanelProps) {
@@ -85,7 +87,8 @@ export function ReportPanel({
   }
 
   const job = view.job;
-  const ready = !job && caseStatus === "RESEARCH_COMPLETE";
+  const ready = !job && caseStatus === "RESEARCH_COMPLETE" && hasResearchEvidence;
+  const missingEvidence = !job && caseStatus === "RESEARCH_COMPLETE" && !hasResearchEvidence;
   const queued = job?.status === "PENDING";
   const staleRunning =
     job?.status === "RUNNING" &&
@@ -98,6 +101,7 @@ export function ReportPanel({
       <p className="section-label">Research report</p>
       <h2>{view.latestReport ? `Verified report v${view.latestReport.version}` : "Citation-grounded report"}</h2>
       {ready ? <p>Your persisted research evidence is ready for report generation.</p> : null}
+      {missingEvidence ? <p>Report generation requires at least one persisted evidence passage. Retry research after loading the public corpus.</p> : null}
       {queued ? <p>The report is queued. Resume it if the original trigger was interrupted.</p> : null}
       {staleRunning ? <p>The report worker stopped responding. Resume the persisted job safely.</p> : null}
       {job?.status === "RUNNING" && !staleRunning ? (

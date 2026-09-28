@@ -1,6 +1,7 @@
 import type { StructuredInput, StructuredProvider } from "@/ai/interfaces/structured-provider";
 import { GroqClient, type GroqProviderConfig } from "@/ai/providers/groq-client";
 import { AppError } from "@/domain/errors";
+import { z } from "zod";
 
 export class GroqStructuredProvider implements StructuredProvider {
   private readonly client: GroqClient;
@@ -15,7 +16,13 @@ export class GroqStructuredProvider implements StructuredProvider {
         { role: "system", content: input.system },
         { role: "user", content: input.prompt },
       ],
-      { structured: true },
+      {
+        structured: true,
+        structuredOutput: {
+          name: safeSchemaName(input.schemaName),
+          schema: z.toJSONSchema(input.schema) as Record<string, unknown>,
+        },
+      },
     );
 
     try {
@@ -30,4 +37,9 @@ export class GroqStructuredProvider implements StructuredProvider {
       );
     }
   }
+}
+
+function safeSchemaName(value: string) {
+  const normalized = value.trim().replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+  return normalized || "structured_response";
 }

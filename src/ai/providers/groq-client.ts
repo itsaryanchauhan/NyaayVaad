@@ -23,6 +23,10 @@ export interface GroqMessage {
 
 export interface GroqCompleteOptions {
   structured?: boolean;
+  structuredOutput?: {
+    name: string;
+    schema: Record<string, unknown>;
+  };
   maxOutputTokens?: number;
 }
 
@@ -44,6 +48,7 @@ export class GroqClient {
     options: GroqCompleteOptions = {},
   ): Promise<string> {
     const structured = options.structured ?? false;
+    const structuredOutput = options.structuredOutput;
     if (
       options.maxOutputTokens !== undefined &&
       (!Number.isInteger(options.maxOutputTokens) ||
@@ -64,7 +69,18 @@ export class GroqClient {
           model: this.config.model,
           messages,
           temperature: structured ? 0 : 0.35,
-          ...(structured ? { response_format: { type: "json_object" } } : {}),
+          ...(structuredOutput
+            ? {
+                response_format: {
+                  type: "json_schema",
+                  json_schema: {
+                    name: structuredOutput.name,
+                    strict: true,
+                    schema: structuredOutput.schema,
+                  },
+                },
+              }
+            : structured ? { response_format: { type: "json_object" } } : {}),
           ...(options.maxOutputTokens !== undefined
             ? { max_tokens: options.maxOutputTokens }
             : {}),

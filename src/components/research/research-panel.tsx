@@ -25,6 +25,7 @@ interface ResearchPanelProps {
   caseStatus: CaseStatusValue;
   initialResearch?: ResearchViewClient | null;
   onStatusChange(status: CaseStatusValue): void;
+  onEvidenceAvailabilityChange?(available: boolean): void;
 }
 
 interface ApiBody {
@@ -37,6 +38,7 @@ export function ResearchPanel({
   caseStatus,
   initialResearch = null,
   onStatusChange,
+  onEvidenceAvailabilityChange,
 }: ResearchPanelProps) {
   const [research, setResearch] = useState(initialResearch);
   const [pending, setPending] = useState(false);
@@ -46,12 +48,14 @@ export function ResearchPanel({
     const response = await fetch(`/api/cases/${caseId}/research`, { cache: "no-store" });
     const body = (await response.json()) as ApiBody;
     if (!response.ok) throw new Error(body.error?.message ?? "Research status could not be loaded.");
-    setResearch((body.data as ResearchViewClient | null) ?? null);
-    const status = (body.data as ResearchViewClient | null)?.job.status;
+    const next = (body.data as ResearchViewClient | null) ?? null;
+    setResearch(next);
+    onEvidenceAvailabilityChange?.((next?.result?.evidenceCount ?? 0) > 0);
+    const status = next?.job.status;
     if (status === "RUNNING") onStatusChange("RESEARCHING");
     if (status === "COMPLETED") onStatusChange("RESEARCH_COMPLETE");
     if (status === "FAILED") onStatusChange("RESEARCH_FAILED");
-  }, [caseId, onStatusChange]);
+  }, [caseId, onEvidenceAvailabilityChange, onStatusChange]);
 
   useEffect(() => {
     if (research?.job.status !== "PENDING" && research?.job.status !== "RUNNING") return;
@@ -79,12 +83,15 @@ export function ResearchPanel({
   }
 
   const jobStatus = research?.job.status;
+  const hasEvidence = (research?.result?.evidenceCount ?? 0) > 0;
   const canStart = !research && caseStatus === "READY_FOR_RESEARCH";
 
   return (
     <section className="research-panel" aria-label="Legal research">
       <p className="section-label">Legal research</p>
-      <h2>{jobStatus === "COMPLETED" ? "Evidence corpus ready" : "Judgment retrieval"}</h2>
+      <h2>{jobStatus === "COMPLETED"
+        ? hasEvidence ? "Evidence corpus ready" : "No evidence available"
+        : "Judgment retrieval"}</h2>
       {!research ? (
         <p>
           {canStart
@@ -114,8 +121,10 @@ export function ResearchPanel({
                 </li>
               ))}
             </ul>
-          ) : <p>No public judgments matched this intake.</p>}
-          <p className="research-next">This persisted evidence can now be used to generate a citation-verified report.</p>
+          ) : <p>No public embedded judgments were available for this research run. Load the corpus and retry research.</p>}
+          {hasEvidence ? (
+            <p className="research-next">This persisted evidence can now be used to generate a citation-verified report.</p>
+          ) : null}
         </div>
       ) : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}

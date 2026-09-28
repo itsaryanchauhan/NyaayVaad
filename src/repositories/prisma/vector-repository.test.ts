@@ -12,6 +12,34 @@ const untouchedPrisma = {
 };
 
 describe("PrismaVectorRepository vector validation", () => {
+  it("allows enough transaction time to persist a normal legal document batch", async () => {
+    const transaction = vi.fn(async (_work: unknown, options: unknown) => {
+      expect(options).toEqual(expect.objectContaining({ timeout: 60_000 }));
+    });
+    const repository = new PrismaVectorRepository({ $transaction: transaction } as never);
+
+    await repository.replaceChunks({
+      documentId: "11111111-1111-4111-8111-111111111111",
+      documentContentHash: "a".repeat(64),
+      rawContent: "<p>text</p>",
+      normalizedContent: "text",
+      chunks: [{
+        chunkIndex: 0,
+        content: "text",
+        contentHash: "b".repeat(64),
+        charStart: 0,
+        charEnd: 4,
+        paragraphStart: 0,
+        paragraphEnd: 0,
+        heading: null,
+        embeddingModel: "Xenova/bge-small-en-v1.5",
+        embedding: Array.from({ length: 384 }, () => 0.1),
+      }],
+    });
+
+    expect(transaction).toHaveBeenCalledOnce();
+  });
+
   it("rejects malformed chunk embeddings before persistence", async () => {
     const repository = new PrismaVectorRepository(untouchedPrisma as never);
 

@@ -109,7 +109,7 @@ describe("Groq providers", () => {
     }
   });
 
-  it("keeps structured JSON mode unchanged under the options contract", async () => {
+  it("constrains structured responses with the supplied strict JSON schema", async () => {
     const fetcher = vi.fn(async (...args: Parameters<typeof fetch>) => {
       void args;
       return response(200, {
@@ -130,7 +130,20 @@ describe("Groq providers", () => {
     });
 
     const request = JSON.parse(fetcher.mock.calls[0]![1]!.body as string) as Record<string, unknown>;
-    expect(request.response_format).toEqual({ type: "json_object" });
+    expect(request.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "profile",
+        strict: true,
+        schema: {
+          $schema: "https://json-schema.org/draft/2020-12/schema",
+          additionalProperties: false,
+          properties: { issue: { type: "string" } },
+          required: ["issue"],
+          type: "object",
+        },
+      },
+    });
     expect(request.temperature).toBe(0);
   });
 

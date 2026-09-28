@@ -34,11 +34,18 @@ export class PrismaReportRepository implements ReportRepository {
       return await this.prisma.$transaction(async (transaction) => {
         const ownedCase = await transaction.case.findFirst({
           where: { id: caseId, userId },
-          include: { reportJob: true, researchResult: { select: { id: true } } },
+          include: {
+            reportJob: true,
+            researchResult: { select: { id: true, evidenceCount: true } },
+          },
         });
         if (!ownedCase) return { outcome: "NOT_FOUND" };
         if (ownedCase.reportJob) return { outcome: "EXISTING", job: ownedCase.reportJob };
-        if (ownedCase.status !== CaseStatus.RESEARCH_COMPLETE || !ownedCase.researchResult) {
+        if (
+          ownedCase.status !== CaseStatus.RESEARCH_COMPLETE ||
+          !ownedCase.researchResult ||
+          ownedCase.researchResult.evidenceCount < 1
+        ) {
           return { outcome: "NOT_READY" };
         }
         const job = await transaction.reportJob.create({ data: { caseId, userId } });

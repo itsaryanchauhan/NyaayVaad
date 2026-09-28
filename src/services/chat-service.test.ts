@@ -162,6 +162,9 @@ describe("ChatService", () => {
       maxOutputTokens: 300,
       system: expect.stringContaining("two to four short sentences"),
     }));
+    expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({
+      system: expect.stringContaining("do not keep asking intake questions"),
+    }));
   });
 
   it("throws a safe typed delivery error while retaining the persisted user message", async () => {

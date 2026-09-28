@@ -118,7 +118,7 @@ export class PrismaVectorRepository implements VectorRepository {
           proceedingStatus,
         },
       });
-    });
+    }, { timeout: 60_000 });
   }
 
   async retrieveForCase(input: {

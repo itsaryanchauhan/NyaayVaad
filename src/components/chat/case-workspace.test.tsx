@@ -26,6 +26,25 @@ afterEach(() => {
 });
 
 describe("CaseWorkspace", () => {
+  it("shows a persistent in-chat notice when intake is ready for research", () => {
+    render(
+      <CaseWorkspace
+        caseId="case-id"
+        initialMessages={[{
+          id: "message-1",
+          role: "ASSISTANT",
+          content: "Thank you for those details.",
+          createdAt: "2026-09-26T00:00:00.000Z",
+        }]}
+        initialProfile={{ ...profile, completenessScore: 0.9 }}
+        initialStatus="READY_FOR_RESEARCH"
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Intake complete" }))
+      .toHaveTextContent("Enough information has been collected to begin legal research");
+  });
+
   it("keeps the composer outside independently scrollable workspace regions", () => {
     const { container } = render(
       <CaseWorkspace
@@ -129,6 +148,42 @@ describe("CaseWorkspace", () => {
     expect(screen.getAllByText("I was dismissed yesterday.")).toHaveLength(1);
     expect(screen.getByText("Wrongful termination")).toBeInTheDocument();
     expect(screen.getByText("30% complete")).toBeInTheDocument();
+  });
+
+  it("shows the readiness notice when a chat response completes intake", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({
+        data: {
+          userMessage: {
+            id: "user-ready",
+            role: "USER",
+            content: "I want compensation.",
+            createdAt: "2026-09-20T00:00:00.000Z",
+          },
+          assistantMessage: {
+            id: "assistant-ready",
+            role: "ASSISTANT",
+            content: "Understood.",
+            createdAt: "2026-09-20T00:00:01.000Z",
+          },
+          profile: { ...profile, completenessScore: 0.9 },
+          status: "READY_FOR_RESEARCH",
+          warnings: [],
+        },
+      }), { status: 201, headers: { "Content-Type": "application/json" } })),
+    );
+    render(
+      <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "I want compensation." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(await screen.findByRole("status", { name: "Intake complete" }))
+      .toHaveTextContent("Enough information has been collected to begin legal research");
   });
 
   it("retains the authoritative persisted user message and offers assistant retry", async () => {

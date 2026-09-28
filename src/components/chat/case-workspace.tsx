@@ -47,6 +47,9 @@ export function CaseWorkspace({
   const [error, setError] = useState<string>();
   const [warning, setWarning] = useState<string>();
   const [retryMessageId, setRetryMessageId] = useState<string>();
+  const [hasResearchEvidence, setHasResearchEvidence] = useState(
+    (initialResearch?.result?.evidenceCount ?? 0) > 0,
+  );
   const [failedSend, setFailedSend] = useState<{
     content: string;
     clientRequestId: string;
@@ -153,7 +156,7 @@ export function CaseWorkspace({
   return (
     <div className="workspace-grid">
       <section className="chat-panel" aria-label="Case conversation">
-        <MessageList messages={messages} />
+        <MessageList messages={messages} intakeReady={status === "READY_FOR_RESEARCH"} />
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
         {retryMessageId ? (
           <div className="retry-response">
@@ -172,10 +175,12 @@ export function CaseWorkspace({
           caseStatus={status}
           initialResearch={initialResearch}
           onStatusChange={updateStatus}
+          onEvidenceAvailabilityChange={setHasResearchEvidence}
         />
         <ReportPanel
           caseId={caseId}
           caseStatus={status}
+          hasResearchEvidence={hasResearchEvidence}
           initialReport={initialReport ?? {
             caseStatus: status,
             job: null,
