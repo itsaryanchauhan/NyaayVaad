@@ -11,14 +11,17 @@ export interface ChatMessageView {
   createdAt: string;
   clientRequestId?: string | null;
   inReplyToMessageId?: string | null;
+  attachments?: Array<{ id: string; originalName: string }>;
 }
 
 export function MessageList({
   messages,
   intakeReady = false,
+  assistantPending = false,
 }: {
   messages: ChatMessageView[];
   intakeReady?: boolean;
+  assistantPending?: boolean;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -45,8 +48,21 @@ export function MessageList({
         >
           <p className="message-author">{message.role === "USER" ? "You" : "NyaayVaad"}</p>
           <MessageContent content={message.content} />
+          {message.attachments?.length ? (
+            <div className="message-attachments">
+              {message.attachments.map((attachment) => (
+                <span className="attachment-chip" key={attachment.id}>{attachment.originalName}</span>
+              ))}
+            </div>
+          ) : null}
         </article>
       ))}
+      {assistantPending ? (
+        <article className="message assistant assistant-pending" role="status" aria-label="Assistant is responding">
+          <p className="message-author">NyaayVaad</p>
+          <span>NyaayVaad is reviewing your message</span><span className="thinking-dots" aria-hidden="true">…</span>
+        </article>
+      ) : null}
       {intakeReady ? (
         <aside className="intake-ready-message" role="status" aria-label="Intake complete">
           <strong>Intake complete</strong>

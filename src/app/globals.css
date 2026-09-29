@@ -146,6 +146,18 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .inline-warning { color: var(--warning); background: #fff9eb; font-size: .9rem; }
 .retry-response { display: flex; justify-content: flex-end; padding: 0 1.25rem .75rem; }
 .composer { border-top: 1px solid var(--line); padding: 1rem; background: #fbfcfb; }
+.attachment-composer { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-bottom: .45rem; }
+.attachment-button { border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--accent); padding: .4rem .72rem; font: inherit; font-size: .78rem; cursor: pointer; }
+.attachment-button:disabled { opacity: .55; cursor: default; }
+.attachment-chips, .message-attachments { display: flex; flex-wrap: wrap; gap: .4rem; }
+.attachment-chip { display: inline-flex; align-items: center; gap: .35rem; max-width: 16rem; border-radius: 999px; background: var(--paper); color: var(--ink); padding: .32rem .58rem; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+.attachment-chip.is-loading { color: var(--muted); }
+.attachment-error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: .75rem; }
+.assistant-pending { color: var(--muted); }
+.thinking-dots { display: inline-block; animation: thinking-pulse 1.1s ease-in-out infinite; }
+@keyframes thinking-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .thinking-dots { animation: none; } }
 .composer textarea { border: 0; resize: none; width: 100%; padding: .45rem; color: var(--ink); background: transparent; line-height: 1.5; }
 .composer textarea:focus { outline: 0; }
 .composer-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }

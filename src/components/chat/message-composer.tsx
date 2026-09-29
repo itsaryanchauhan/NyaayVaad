@@ -5,11 +5,14 @@ interface MessageComposerProps {
   pending: boolean;
   onChange(value: string): void;
   onSubmit(): void;
+  attachments?: React.ReactNode;
+  blocked?: boolean;
 }
 
-export function MessageComposer({ value, pending, onChange, onSubmit }: MessageComposerProps) {
+export function MessageComposer({ value, pending, onChange, onSubmit, attachments, blocked = false }: MessageComposerProps) {
   return (
     <div className="composer">
+      {attachments}
       <label htmlFor="case-message" className="sr-only">Message</label>
       <textarea
         id="case-message"
@@ -32,7 +35,7 @@ export function MessageComposer({ value, pending, onChange, onSubmit }: MessageC
           className="primary-button"
           type="button"
           onClick={onSubmit}
-          disabled={pending || !value.trim()}
+          disabled={pending || blocked || !value.trim()}
         >
           {pending ? "Sending…" : "Send message"}
         </button>

@@ -93,6 +93,8 @@ describe("CaseWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(screen.getByText("I was dismissed yesterday.")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Assistant is responding" }))
+      .toHaveTextContent("NyaayVaad is reviewing your message");
     expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Sending…" }));
     expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { CaseProfilePanel } from "@/components/cases/case-profile-panel";
 import { MessageComposer } from "@/components/chat/message-composer";
 import { MessageList, type ChatMessageView } from "@/components/chat/message-list";
+import { AttachmentComposer, type UploadedAttachment } from "@/components/chat/attachment-composer";
 import type { CaseProfileState } from "@/domain/case-profile";
 import type { CaseStatusValue } from "@/repositories/contracts";
 import { ResearchPanel, type ResearchViewClient } from "@/components/research/research-panel";
@@ -44,6 +45,9 @@ export function CaseWorkspace({
   const [status, setStatus] = useState(initialStatus);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [attachmentsBusy, setAttachmentsBusy] = useState(false);
+  const [attachmentReset, setAttachmentReset] = useState(0);
   const [error, setError] = useState<string>();
   const [warning, setWarning] = useState<string>();
   const [retryMessageId, setRetryMessageId] = useState<string>();
@@ -73,6 +77,7 @@ export function CaseWorkspace({
       content,
       createdAt: new Date().toISOString(),
       clientRequestId,
+      attachments,
     };
     setMessages((current) => [...current, optimisticMessage]);
     setDraft("");
@@ -81,7 +86,7 @@ export function CaseWorkspace({
       const response = await fetch(`/api/cases/${caseId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, clientRequestId }),
+        body: JSON.stringify({ content, clientRequestId, attachmentIds: attachments.map(({ id }) => id) }),
       });
       const body = (await response.json()) as MessageResponse;
       if (!response.ok || !body.data) {
@@ -91,6 +96,8 @@ export function CaseWorkspace({
             message.id === optimisticId ? body.persistedUserMessage! : message));
           if (body.error?.retryable) setRetryMessageId(body.persistedUserMessage.id);
           setFailedSend(undefined);
+          setAttachments([]);
+          setAttachmentReset((current) => current + 1);
         } else {
           setMessages((current) => current.filter((message) => message.id !== optimisticId));
           setDraft(content);
@@ -109,6 +116,8 @@ export function CaseWorkspace({
       setProfile(body.data.profile);
       setStatus(body.data.status);
       setFailedSend(undefined);
+      setAttachments([]);
+      setAttachmentReset((current) => current + 1);
       if (body.data.warnings.length > 0) {
         setWarning("The reply was saved, but part of the case profile could not be refreshed.");
       }
@@ -156,7 +165,11 @@ export function CaseWorkspace({
   return (
     <div className="workspace-grid">
       <section className="chat-panel" aria-label="Case conversation">
-        <MessageList messages={messages} intakeReady={status === "READY_FOR_RESEARCH"} />
+        <MessageList
+          messages={messages}
+          intakeReady={status === "READY_FOR_RESEARCH"}
+          assistantPending={pending}
+        />
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
         {retryMessageId ? (
           <div className="retry-response">
@@ -166,7 +179,22 @@ export function CaseWorkspace({
           </div>
         ) : null}
         {warning ? <p className="inline-warning" role="status">{warning}</p> : null}
-        <MessageComposer value={draft} pending={pending} onChange={setDraft} onSubmit={send} />
+        <MessageComposer
+          value={draft}
+          pending={pending}
+          blocked={attachmentsBusy}
+          onChange={setDraft}
+          onSubmit={send}
+          attachments={(
+            <AttachmentComposer
+              caseId={caseId}
+              disabled={pending}
+              resetToken={attachmentReset}
+              onChange={setAttachments}
+              onBusyChange={setAttachmentsBusy}
+            />
+          )}
+        />
       </section>
       <div className="workspace-sidebar">
         <CaseProfilePanel profile={profile} status={status} />
