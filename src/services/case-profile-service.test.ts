@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { StructuredProvider } from "@/ai/interfaces/structured-provider";
+import type { StructuredInput, StructuredProvider } from "@/ai/interfaces/structured-provider";
 import type { CaseProfileRecord, CaseRepository } from "@/repositories/contracts";
 import { CaseProfileService } from "@/services/case-profile-service";
 
@@ -23,6 +23,31 @@ const profile: CaseProfileRecord = {
 };
 
 describe("CaseProfileService", () => {
+  it("uses only the user turn and labeled document text as factual input", async () => {
+    let promptText = "";
+    const repository = {
+      findOwnedById: async () => ({ ...profile, id: profile.caseId, userId: "user", title: "Case", status: "INTAKE", profile }),
+      updateProfileAndStatusOwned: async () => profile,
+    } as unknown as CaseRepository;
+    const provider: StructuredProvider = {
+      generateStructured: async <T,>(input: StructuredInput<T>) => {
+        promptText = input.prompt;
+        return {
+          issue: { value: null, confidence: 0 }, jurisdiction: { value: null, confidence: 0 },
+          facts: { value: null, confidence: 0 }, desiredOutcome: { value: null, confidence: 0 },
+          completeness: 0.7,
+        } as T;
+      },
+    };
+    await new CaseProfileService(repository, provider, 0.8, 0.55).updateFromUserTurn(
+      "user", profile.caseId,
+      { user: "The lease says fixed rent.", documents: [{ name: "lease.txt", text: "Rent fixed for 3 years." }] },
+    );
+    expect(promptText).toContain("The lease says fixed rent.");
+    expect(promptText).toContain("lease.txt");
+    expect(promptText).not.toContain("assistant");
+  });
+
   it("fills missing state but keeps an unconfirmed complete profile in intake", async () => {
     const statuses: string[] = [];
     const repository = {

@@ -55,7 +55,9 @@ export class PrismaCaseRepository implements CaseRepository {
         const existingMessage = await transaction.message.findFirst({
           where: {
             caseId: input.caseId,
-            clientRequestId: input.clientRequestId,
+            ...(input.existingMessageId
+              ? { id: input.existingMessageId }
+              : { clientRequestId: input.clientRequestId }),
             role: MessageRole.USER,
             case: { userId: input.userId },
           },
@@ -83,7 +85,7 @@ export class PrismaCaseRepository implements CaseRepository {
           return { outcome: "STALE" as const };
         }
 
-        const message = await transaction.message.create({
+        const message = existingMessage ?? await transaction.message.create({
           data: {
             caseId: input.caseId,
             role: MessageRole.USER,
@@ -118,7 +120,9 @@ export class PrismaCaseRepository implements CaseRepository {
           profile: true,
           messages: {
             where: {
-              clientRequestId: input.clientRequestId,
+              ...(input.existingMessageId
+                ? { id: input.existingMessageId }
+                : { clientRequestId: input.clientRequestId }),
               role: MessageRole.USER,
             },
             take: 1,

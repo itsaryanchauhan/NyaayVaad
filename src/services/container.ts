@@ -10,6 +10,7 @@ import { PrismaVectorRepository } from "@/repositories/prisma/vector-repository"
 import { CaseProfileService } from "@/services/case-profile-service";
 import { CaseService } from "@/services/case-service";
 import { CaseConfirmationService } from "@/services/case-confirmation-service";
+import { IntakeReviewService } from "@/services/intake-review-service";
 import { ChatService } from "@/services/chat-service";
 import { ConversationMemoryService } from "@/services/conversation-memory-service";
 import { ResearchJobService } from "@/services/research-job-service";
@@ -84,6 +85,11 @@ export function createServices() {
     environment.CASE_PROFILE_READY_THRESHOLD,
     environment.CASE_PROFILE_MERGE_CONFIDENCE_FLOOR,
   );
+  const caseConfirmationService = new CaseConfirmationService(
+    caseRepository,
+    environment.CASE_PROFILE_READY_THRESHOLD,
+  );
+  const intakeReviewService = new IntakeReviewService(structuredProvider);
 
   const legalResearchService = new LegalResearchService({
     jobs: researchJobService,
@@ -141,10 +147,7 @@ export function createServices() {
     caseRepository,
     profileRepository,
     caseService: new CaseService(caseRepository),
-    caseConfirmationService: new CaseConfirmationService(
-      caseRepository,
-      environment.CASE_PROFILE_READY_THRESHOLD,
-    ),
+    caseConfirmationService,
     caseDocumentService: new CaseDocumentService(caseDocumentRepository, documentExtraction),
     researchJobService,
     legalResearchService,
@@ -156,6 +159,10 @@ export function createServices() {
       createChatProvider(),
       memoryService,
       caseProfileService,
+      caseDocumentRepository,
+      intakeReviewService,
+      caseConfirmationService,
+      environment.CASE_PROFILE_READY_THRESHOLD,
     ),
   };
 }

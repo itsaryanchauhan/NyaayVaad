@@ -540,7 +540,8 @@ export interface CaseRepository {
     caseId: string;
     expectedHash: string;
     threshold: number;
-    clientRequestId: string;
+    clientRequestId?: string;
+    existingMessageId?: string;
     confirmedAt: Date;
   }): Promise<ConfirmProfileResult>;
   listMessagesOwned(userId: string, caseId: string): Promise<MessageRecord[]>;
@@ -582,7 +583,7 @@ export interface CaseRepository {
   updateProfileAndStatusOwned(
     userId: string,
     caseId: string,
-    profile: CaseProfileState,
+    profile: CaseProfileState & Partial<Pick<CaseProfileRecord, "confirmedAt" | "confirmedHash">>,
     status: CaseStatusValue,
   ): Promise<CaseProfileRecord>;
   getSummaryOwned(userId: string, caseId: string): Promise<ConversationSummaryRecord | null>;

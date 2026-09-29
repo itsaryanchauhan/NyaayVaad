@@ -10,12 +10,35 @@ export class CaseConfirmationService {
   ) {}
 
   async confirm(userId: string, caseId: string, input: ConfirmCaseProfileInput) {
+    return this.confirmWithMessage(userId, caseId, {
+      expectedHash: input.profileHash,
+      clientRequestId: input.clientRequestId,
+    });
+  }
+
+  async confirmExistingUserMessage(
+    userId: string,
+    caseId: string,
+    input: { profileHash: string; messageId: string },
+  ) {
+    return this.confirmWithMessage(userId, caseId, {
+      expectedHash: input.profileHash,
+      existingMessageId: input.messageId,
+    });
+  }
+
+  private async confirmWithMessage(
+    userId: string,
+    caseId: string,
+    message: { expectedHash: string; clientRequestId?: string; existingMessageId?: string },
+  ) {
     const result = await this.cases.confirmProfileOwned({
       userId,
       caseId,
-      expectedHash: input.profileHash,
+      expectedHash: message.expectedHash,
       threshold: this.readinessThreshold,
-      clientRequestId: input.clientRequestId,
+      clientRequestId: message.clientRequestId,
+      existingMessageId: message.existingMessageId,
       confirmedAt: this.now(),
     });
 

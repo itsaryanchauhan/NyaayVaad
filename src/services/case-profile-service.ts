@@ -9,6 +9,7 @@ import {
 } from "@/domain/case-profile";
 import { AppError } from "@/domain/errors";
 import { profileMaintainedStatus } from "@/domain/research";
+import { hashIntakeProfile, isProfileConfirmed } from "@/domain/intake-review";
 import type { CaseRepository } from "@/repositories/contracts";
 
 export class CaseProfileService {
@@ -19,10 +20,10 @@ export class CaseProfileService {
     private readonly mergeConfidenceFloor: number,
   ) {}
 
-  async updateFromExchange(
+  async updateFromUserTurn(
     userId: string,
     caseId: string,
-    exchange: { user: string; assistant: string },
+    turn: { user: string; documents: Array<{ name: string; text: string }> },
   ) {
     const ownedCase = await this.cases.findOwnedById(userId, caseId);
     const existing = ownedCase?.profile;
@@ -30,7 +31,7 @@ export class CaseProfileService {
 
     const extraction = await this.structuredProvider.generateStructured({
       system: caseProfileSystemPrompt,
-      prompt: buildCaseProfilePrompt(existing, exchange),
+      prompt: buildCaseProfilePrompt(existing, turn),
       schemaName: "case profile",
       schema: caseProfileExtractionSchema,
     });
@@ -39,11 +40,25 @@ export class CaseProfileService {
       extraction,
       this.mergeConfidenceFloor,
     );
+    const confirmableChanged = hashIntakeProfile(existing) !== hashIntakeProfile(merged);
+    const confirmed = !confirmableChanged && isProfileConfirmed(existing);
     const status = profileMaintainedStatus(
       ownedCase.status,
       merged.completenessScore >= this.readyThreshold,
+      confirmed,
     );
+    return this.cases.updateProfileAndStatusOwned(
+      userId,
+      caseId,
+      {
+        ...merged,
+        ...(confirmableChanged ? { confirmedAt: null, confirmedHash: null } : {}),
+      },
+      status,
+    );
+  }
 
-    return this.cases.updateProfileAndStatusOwned(userId, caseId, merged, status);
+  updateFromExchange(userId: string, caseId: string, exchange: { user: string; assistant: string }) {
+    return this.updateFromUserTurn(userId, caseId, { user: exchange.user, documents: [] });
   }
 }

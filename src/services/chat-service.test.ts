@@ -45,6 +45,9 @@ function harness(options: {
   generate?: ChatProvider["generate"];
   profileFails?: boolean;
   summaryFails?: boolean;
+  initialProfile?: CaseProfileRecord;
+  updatedProfile?: CaseProfileRecord;
+  reviewDecision?: "CONFIRM" | "CORRECT" | "UNCLEAR";
 } = {}) {
   const messages: MessageRecord[] = [];
   const generate = vi.fn(options.generate ?? (async () => ({
@@ -54,7 +57,9 @@ function harness(options: {
   })));
   const repository = {
     findOwnedById: async (seenUserId: string, seenCaseId: string) =>
-      seenUserId === userId && seenCaseId === caseId ? ownedCase : null,
+      seenUserId === userId && seenCaseId === caseId
+        ? { ...ownedCase, profile: options.initialProfile ?? emptyProfile }
+        : null,
     saveUserMessageOwned: async (
       seenUserId: string,
       seenCaseId: string,
@@ -136,19 +141,63 @@ function harness(options: {
     }),
   };
   const profiles = {
-    updateFromExchange: vi.fn(async () => {
+    updateFromUserTurn: vi.fn(async () => {
       if (options.profileFails) throw new Error("profile failed");
-      return emptyProfile;
+      return options.updatedProfile ?? emptyProfile;
     }),
   };
+  const review = options.reviewDecision
+    ? { classify: vi.fn(async () => ({ decision: options.reviewDecision! })) }
+    : undefined;
+  const confirmation = options.reviewDecision
+    ? {
+        confirmExistingUserMessage: vi.fn(async () => ({
+          profile: {
+            ...(options.initialProfile ?? emptyProfile),
+            confirmedAt: new Date(),
+            confirmedHash: "confirmed",
+          },
+          status: "READY_FOR_RESEARCH" as const,
+        })),
+      }
+    : undefined;
   return {
     messages,
     generate,
-    service: new ChatService(repository, { generate }, memory, profiles),
+    review,
+    confirmation,
+    service: new ChatService(repository, { generate }, memory, profiles, undefined, review, confirmation),
   };
 }
 
 describe("ChatService", () => {
+  it("confirms a reviewed complete profile through the persisted typed reply", async () => {
+    const completeProfile: CaseProfileRecord = {
+      ...emptyProfile,
+      issue: "Rent dispute", issueConfidence: 0.95,
+      jurisdiction: "Delhi", jurisdictionConfidence: 0.95,
+      facts: "Written three-year fixed-rent agreement.", factsConfidence: 0.9,
+      desiredOutcome: "Compensation", desiredOutcomeConfidence: 0.9,
+      completenessScore: 0.92,
+    };
+    const fixture = harness({ initialProfile: completeProfile, reviewDecision: "CONFIRM" });
+
+    const result = await fixture.service.sendMessage(userId, caseId, {
+      content: "Yes, those details are correct.", clientRequestId: requestId,
+    });
+
+    expect(fixture.confirmation?.confirmExistingUserMessage).toHaveBeenCalledWith(
+      userId, caseId, expect.objectContaining({ messageId: result.userMessage.id }),
+    );
+    expect(result.status).toBe("READY_FOR_RESEARCH");
+    expect(fixture.messages.filter(({ role }) => role === "USER")).toHaveLength(1);
+    expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({
+      messages: expect.arrayContaining([
+        expect.objectContaining({ content: expect.stringContaining("READY_FOR_RESEARCH") }),
+      ]),
+    }));
+  });
+
   it("returns the authoritative persisted user and assistant messages", async () => {
     const fixture = harness();
     const result = await fixture.service.sendMessage(userId, caseId, {
@@ -165,7 +214,7 @@ describe("ChatService", () => {
       system: expect.stringContaining("two to four short sentences"),
     }));
     expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({
-      system: expect.stringContaining("do not keep asking intake questions"),
+      system: expect.stringContaining("ask the user to confirm or correct"),
     }));
   });
 
