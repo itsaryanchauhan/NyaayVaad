@@ -1,6 +1,7 @@
 import { CaseStatus, MessageRole } from "@/generated/prisma/enums";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db/prisma";
+import { hashIntakeProfile } from "@/domain/intake-review";
 import type {
   CaseRepository,
   CaseStatusValue,
@@ -38,6 +39,106 @@ export class PrismaCaseRepository implements CaseRepository {
     return this.prisma.caseProfile.findFirst({
       where: { caseId, case: { userId } },
     });
+  }
+
+  async confirmProfileOwned(
+    input: Parameters<CaseRepository["confirmProfileOwned"]>[0],
+  ) {
+    try {
+      return await this.prisma.$transaction(async (transaction) => {
+        const ownedCase = await transaction.case.findFirst({
+          where: { id: input.caseId, userId: input.userId },
+          include: { profile: true },
+        });
+        if (!ownedCase?.profile) return { outcome: "NOT_FOUND" as const };
+
+        const existingMessage = await transaction.message.findFirst({
+          where: {
+            caseId: input.caseId,
+            clientRequestId: input.clientRequestId,
+            role: MessageRole.USER,
+            case: { userId: input.userId },
+          },
+        });
+        const currentHash = hashIntakeProfile(ownedCase.profile);
+        if (
+          existingMessage &&
+          ownedCase.profile.confirmedHash === currentHash &&
+          ownedCase.status === CaseStatus.READY_FOR_RESEARCH
+        ) {
+          return {
+            outcome: "EXISTING" as const,
+            profile: ownedCase.profile,
+            message: existingMessage,
+          };
+        }
+
+        if (ownedCase.status !== CaseStatus.INTAKE) {
+          return { outcome: "NOT_READY" as const };
+        }
+        if (ownedCase.profile.completenessScore < input.threshold) {
+          return { outcome: "NOT_READY" as const };
+        }
+        if (currentHash !== input.expectedHash) {
+          return { outcome: "STALE" as const };
+        }
+
+        const message = await transaction.message.create({
+          data: {
+            caseId: input.caseId,
+            role: MessageRole.USER,
+            content: "I confirm these case details are accurate.",
+            clientRequestId: input.clientRequestId,
+          },
+        });
+        const profile = await transaction.caseProfile.update({
+          where: { caseId: input.caseId },
+          data: {
+            confirmedAt: input.confirmedAt,
+            confirmedHash: currentHash,
+          },
+        });
+        const transitioned = await transaction.case.updateMany({
+          where: {
+            id: input.caseId,
+            userId: input.userId,
+            status: CaseStatus.INTAKE,
+          },
+          data: { status: CaseStatus.READY_FOR_RESEARCH },
+        });
+        if (transitioned.count !== 1) throw new Error("CASE_CONFIRMATION_CONFLICT");
+
+        return { outcome: "CONFIRMED" as const, profile, message };
+      });
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+      const existing = await this.prisma.case.findFirst({
+        where: { id: input.caseId, userId: input.userId },
+        include: {
+          profile: true,
+          messages: {
+            where: {
+              clientRequestId: input.clientRequestId,
+              role: MessageRole.USER,
+            },
+            take: 1,
+          },
+        },
+      });
+      if (
+        existing?.profile &&
+        existing.messages[0] &&
+        existing.status === CaseStatus.READY_FOR_RESEARCH &&
+        existing.profile.confirmedHash === hashIntakeProfile(existing.profile)
+      ) {
+        return {
+          outcome: "EXISTING" as const,
+          profile: existing.profile,
+          message: existing.messages[0],
+        };
+      }
+      throw error;
+    }
   }
 
   async listMessagesOwned(userId: string, caseId: string) {

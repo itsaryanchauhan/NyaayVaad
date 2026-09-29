@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 
 import type { CaseProfileState } from "@/domain/case-profile";
+import { z } from "zod";
+
+export const confirmCaseProfileSchema = z.object({
+  profileHash: z.string().regex(/^[a-f0-9]{64}$/),
+  clientRequestId: z.uuid(),
+}).strict();
+
+export type ConfirmCaseProfileInput = z.infer<typeof confirmCaseProfileSchema>;
 
 export type ConfirmableProfile = Pick<
   CaseProfileState,

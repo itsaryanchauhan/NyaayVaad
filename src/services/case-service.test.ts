@@ -19,6 +19,7 @@ function repositoryWith(overrides: Partial<CaseRepository> = {}): CaseRepository
     create: async () => ownedCase,
     findOwnedById: async () => ownedCase,
     getProfileOwned: async () => null,
+    confirmProfileOwned: async () => ({ outcome: "NOT_FOUND" }),
     listMessagesOwned: async () => [],
     saveMessageOwned: async () => { throw new Error("unused"); },
     saveUserMessageOwned: async () => { throw new Error("unused"); },

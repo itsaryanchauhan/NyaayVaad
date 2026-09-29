@@ -68,6 +68,14 @@ export interface CaseWithProfile extends CaseRecord {
   profile: CaseProfileRecord | null;
 }
 
+export type ConfirmProfileResult =
+  | {
+      outcome: "CONFIRMED" | "EXISTING";
+      profile: CaseProfileRecord;
+      message: MessageRecord;
+    }
+  | { outcome: "NOT_FOUND" | "NOT_READY" | "STALE" };
+
 export type ResearchStageValue =
   | "QUEUED"
   | "QUERY_GENERATION"
@@ -501,6 +509,14 @@ export interface CaseRepository {
   create(userId: string, title: string): Promise<CaseRecord>;
   findOwnedById(userId: string, caseId: string): Promise<CaseWithProfile | null>;
   getProfileOwned(userId: string, caseId: string): Promise<CaseProfileRecord | null>;
+  confirmProfileOwned(input: {
+    userId: string;
+    caseId: string;
+    expectedHash: string;
+    threshold: number;
+    clientRequestId: string;
+    confirmedAt: Date;
+  }): Promise<ConfirmProfileResult>;
   listMessagesOwned(userId: string, caseId: string): Promise<MessageRecord[]>;
   saveMessageOwned(
     userId: string,

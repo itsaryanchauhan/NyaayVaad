@@ -9,6 +9,7 @@ import { PrismaLegalDocumentRepository } from "@/repositories/prisma/legal-docum
 import { PrismaVectorRepository } from "@/repositories/prisma/vector-repository";
 import { CaseProfileService } from "@/services/case-profile-service";
 import { CaseService } from "@/services/case-service";
+import { CaseConfirmationService } from "@/services/case-confirmation-service";
 import { ChatService } from "@/services/chat-service";
 import { ConversationMemoryService } from "@/services/conversation-memory-service";
 import { ResearchJobService } from "@/services/research-job-service";
@@ -126,6 +127,10 @@ export function createServices() {
     caseRepository,
     profileRepository,
     caseService: new CaseService(caseRepository),
+    caseConfirmationService: new CaseConfirmationService(
+      caseRepository,
+      environment.CASE_PROFILE_READY_THRESHOLD,
+    ),
     researchJobService,
     legalResearchService,
     reportJobService,
