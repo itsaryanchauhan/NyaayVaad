@@ -46,6 +46,7 @@ export class ChatService {
     const savedUser = await this.cases.saveUserMessageOwned(userId, caseId, {
       content: input.content,
       clientRequestId: input.clientRequestId,
+      attachmentIds: input.attachmentIds ?? [],
     });
     const existingReply = await this.cases.findAssistantReplyOwned(
       userId,

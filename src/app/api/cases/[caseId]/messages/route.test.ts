@@ -95,6 +95,7 @@ describe("case messages route", () => {
     expect(mocks.sendMessage).toHaveBeenCalledWith("user-1", caseId, {
       content: "I was dismissed.",
       clientRequestId,
+      attachmentIds: [],
     });
     await expect(valid.json()).resolves.toEqual({ data: JSON.parse(JSON.stringify(result)) });
   });

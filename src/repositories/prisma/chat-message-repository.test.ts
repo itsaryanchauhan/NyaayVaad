@@ -74,7 +74,7 @@ describe("PrismaCaseRepository chat delivery", () => {
     await expect(fixture.repository.saveUserMessageOwned(userId, caseId, {
       content: existing.content,
       clientRequestId: existing.clientRequestId!,
-    })).resolves.toEqual({ message: existing, created: false });
+    })).resolves.toEqual({ message: { ...existing, attachments: [] }, created: false });
 
     expect(fixture.rootFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ caseId, clientRequestId: existing.clientRequestId }),
@@ -159,7 +159,9 @@ describe("PrismaCaseRepository chat delivery", () => {
     const historical = message({ clientRequestId: null, inReplyToMessageId: null });
     const fixture = harness({ listed: [historical] });
 
-    await expect(fixture.repository.listMessagesOwned(userId, caseId)).resolves.toEqual([historical]);
+    await expect(fixture.repository.listMessagesOwned(userId, caseId)).resolves.toEqual([
+      { ...historical, attachments: [] },
+    ]);
     expect(fixture.findMany).toHaveBeenCalledWith(expect.objectContaining({
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }));

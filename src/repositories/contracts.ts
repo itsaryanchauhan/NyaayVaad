@@ -54,7 +54,13 @@ export interface MessageRecord {
   clientRequestId: string | null;
   inReplyToMessageId: string | null;
   createdAt: Date;
+  attachments?: CaseDocumentMetadata[];
 }
+
+export type CaseDocumentMetadata = Pick<
+  CaseDocumentRecord,
+  "id" | "caseId" | "originalName" | "mediaType" | "byteSize" | "createdAt"
+>;
 
 export interface CaseDocumentRecord extends ExtractedCaseDocument {
   id: string;
@@ -551,7 +557,7 @@ export interface CaseRepository {
   saveUserMessageOwned(
     userId: string,
     caseId: string,
-    input: { content: string; clientRequestId: string },
+    input: { content: string; clientRequestId: string; attachmentIds?: string[] },
   ): Promise<{ message: MessageRecord; created: boolean }>;
   saveAssistantReplyOwned(
     userId: string,

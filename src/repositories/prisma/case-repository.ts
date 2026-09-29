@@ -142,10 +142,12 @@ export class PrismaCaseRepository implements CaseRepository {
   }
 
   async listMessagesOwned(userId: string, caseId: string) {
-    return this.prisma.message.findMany({
+    const messages = await this.prisma.message.findMany({
       where: { caseId, case: { userId } },
+      include: { documents: { include: { document: true }, orderBy: { position: "asc" } } },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
+    return messages.map(withAttachmentMetadata);
   }
 
   async saveMessageOwned(
@@ -179,7 +181,7 @@ export class PrismaCaseRepository implements CaseRepository {
   async saveUserMessageOwned(
     userId: string,
     caseId: string,
-    input: { content: string; clientRequestId: string },
+    input: { content: string; clientRequestId: string; attachmentIds?: string[] },
   ) {
     try {
       const saved = await this.prisma.$transaction(async (transaction) => {
@@ -188,16 +190,29 @@ export class PrismaCaseRepository implements CaseRepository {
           select: { id: true },
         });
         if (!ownedCase) throw new Error("OWNED_CASE_NOT_FOUND");
+        const attachmentIds = input.attachmentIds ?? [];
+        const documentIds = [...new Set(attachmentIds)];
+        if (documentIds.length !== attachmentIds.length || documentIds.length > 3) {
+          throw new Error("INVALID_ATTACHMENTS");
+        }
+        const documentCount = documentIds.length === 0 ? 0 : await transaction.caseDocument.count({
+          where: { id: { in: documentIds }, caseId, case: { userId } },
+        });
+        if (documentCount !== documentIds.length) throw new Error("OWNED_DOCUMENT_NOT_FOUND");
         return transaction.message.create({
           data: {
             caseId,
             role: MessageRole.USER,
             content: input.content,
             clientRequestId: input.clientRequestId,
+            documents: {
+              create: documentIds.map((documentId, position) => ({ documentId, position })),
+            },
           },
+          include: { documents: { include: { document: true }, orderBy: { position: "asc" } } },
         });
       });
-      return { message: saved, created: true };
+      return { message: withAttachmentMetadata(saved), created: true };
     } catch (error) {
       if (!isUniqueConstraintError(error)) throw error;
       const existing = await this.prisma.message.findFirst({
@@ -207,9 +222,10 @@ export class PrismaCaseRepository implements CaseRepository {
           role: MessageRole.USER,
           case: { userId },
         },
+        include: { documents: { include: { document: true }, orderBy: { position: "asc" } } },
       });
       if (!existing) throw error;
-      return { message: existing, created: false };
+      return { message: withAttachmentMetadata(existing), created: false };
     }
   }
 
@@ -403,4 +419,26 @@ export class PrismaCaseRepository implements CaseRepository {
 
 function isUniqueConstraintError(error: unknown): error is { code: "P2002" } {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+function withAttachmentMetadata<T extends { documents?: Array<{ document: {
+  id: string;
+  caseId: string;
+  originalName: string;
+  mediaType: string;
+  byteSize: number;
+  createdAt: Date;
+} }> }>(message: T) {
+  const { documents, ...record } = message;
+  return {
+    ...record,
+    attachments: (documents ?? []).map(({ document }) => ({
+      id: document.id,
+      caseId: document.caseId,
+      originalName: document.originalName,
+      mediaType: document.mediaType,
+      byteSize: document.byteSize,
+      createdAt: document.createdAt,
+    })),
+  };
 }

@@ -26,6 +26,12 @@ import { ClaimVerificationService } from "@/services/claim-verification-service"
 import { LegalReportService } from "@/services/legal-report-service";
 import { PdfKitReportRenderer } from "@/reports/pdf-report-renderer";
 import { AppError } from "@/domain/errors";
+import { DocumentExtractionService } from "@/documents/document-extraction-service";
+import { PdfTextExtractor } from "@/documents/extractors/pdf-text-extractor";
+import { DocxTextExtractor } from "@/documents/extractors/docx-text-extractor";
+import { PlainTextExtractor } from "@/documents/extractors/plain-text-extractor";
+import { PrismaCaseDocumentRepository } from "@/repositories/prisma/case-document-repository";
+import { CaseDocumentService } from "@/services/case-document-service";
 
 function createLegalSearchProvider(environment: ReturnType<typeof getServerEnv>) {
   if (environment.RESEARCH_SOURCE_MODE === "preloaded_corpus") return undefined;
@@ -49,6 +55,14 @@ export function createServices() {
   const environment = getServerEnv();
   const caseRepository = new PrismaCaseRepository();
   const profileRepository = new PrismaProfileRepository();
+  const caseDocumentRepository = new PrismaCaseDocumentRepository();
+  const documentExtraction = new DocumentExtractionService(
+    [new PdfTextExtractor(), new DocxTextExtractor(), new PlainTextExtractor()],
+    {
+      maxBytes: environment.CASE_DOCUMENT_MAX_BYTES,
+      maxTextChars: environment.CASE_DOCUMENT_MAX_TEXT_CHARS,
+    },
+  );
   const structuredProvider = createStructuredProvider();
   const researchRepository = new PrismaResearchRepository();
   const legalDocumentRepository = new PrismaLegalDocumentRepository();
@@ -131,6 +145,7 @@ export function createServices() {
       caseRepository,
       environment.CASE_PROFILE_READY_THRESHOLD,
     ),
+    caseDocumentService: new CaseDocumentService(caseDocumentRepository, documentExtraction),
     researchJobService,
     legalResearchService,
     reportJobService,
