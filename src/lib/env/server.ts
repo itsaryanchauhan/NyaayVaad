@@ -19,6 +19,9 @@ const serverEnvironmentSchema = z
     CASE_PROFILE_MERGE_CONFIDENCE_FLOOR: fraction.default(0.55),
     CONVERSATION_RECENT_MESSAGE_LIMIT: z.coerce.number().int().min(4).max(30).default(10),
     CONVERSATION_SUMMARY_TRIGGER: z.coerce.number().int().min(8).max(100).default(16),
+    CASE_DOCUMENT_MAX_BYTES: z.coerce.number().int().min(1_024).max(25 * 1024 * 1024).default(10 * 1024 * 1024),
+    CASE_DOCUMENT_MAX_TEXT_CHARS: z.coerce.number().int().min(1_000).max(200_000).default(50_000),
+    CASE_DOCUMENT_MAX_PER_MESSAGE: z.coerce.number().int().min(1).max(5).default(3),
     RESEARCH_SOURCE_MODE: z
       .enum(["preloaded_corpus", "live_indian_kanoon"])
       .default("preloaded_corpus"),
