@@ -201,6 +201,7 @@ export class ChatService {
       userMessage,
       assistantMessage: savedReply.message,
       profile,
+      profileHash: hashIntakeProfile(profile),
       status: status === "READY_FOR_RESEARCH" ? status : (refreshedCase?.status ?? status),
       warnings,
     };
@@ -215,6 +216,7 @@ export class ChatService {
       userMessage,
       assistantMessage,
       profile: ownedCase.profile,
+      profileHash: hashIntakeProfile(ownedCase.profile),
       status: ownedCase.status,
       warnings: [] as string[],
     };

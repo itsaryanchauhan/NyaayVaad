@@ -23,6 +23,7 @@ interface ReportPanelProps {
   hasResearchEvidence: boolean;
   initialReport: ReportViewClient;
   onStatusChange(status: CaseStatusValue): void;
+  readOnly?: boolean;
 }
 
 interface ApiBody {
@@ -36,11 +37,13 @@ export function ReportPanel({
   hasResearchEvidence,
   initialReport,
   onStatusChange,
+  readOnly = false,
 }: ReportPanelProps) {
   const [view, setView] = useState(initialReport);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [expiredLease, setExpiredLease] = useState<string | null>(null);
+  useEffect(() => setView(initialReport), [initialReport]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}/report`, { cache: "no-store" });
@@ -118,22 +121,22 @@ export function ReportPanel({
         </div>
       ) : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
-      {ready ? (
+      {!readOnly && ready ? (
         <button className="primary-button" disabled={pending} onClick={() => void trigger("start")}>
           {pending ? "Queuing…" : "Generate report"}
         </button>
       ) : null}
-      {recoverable ? (
+      {!readOnly && recoverable ? (
         <button className="primary-button" disabled={pending} onClick={() => void trigger("recover")}>
           {pending ? "Resuming…" : "Resume report"}
         </button>
       ) : null}
-      {job?.status === "FAILED" ? (
+      {!readOnly && job?.status === "FAILED" ? (
         <button className="primary-button" disabled={pending} onClick={() => void trigger("retry")}>
           {pending ? "Retrying…" : "Retry report"}
         </button>
       ) : null}
-      {job?.status === "COMPLETED" && view.latestReport ? (
+      {!readOnly && job?.status === "COMPLETED" && view.latestReport ? (
         <button className="secondary-button" disabled={pending} onClick={() => void trigger("regenerate")}>
           {pending ? "Queuing…" : "Generate a new version"}
         </button>

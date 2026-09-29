@@ -41,8 +41,7 @@ describe("CaseWorkspace", () => {
       />,
     );
 
-    expect(screen.getByRole("status", { name: "Intake complete" }))
-      .toHaveTextContent("Enough information has been collected to begin legal research");
+    expect(screen.getByRole("button", { name: "Start legal research" })).toBeInTheDocument();
   });
 
   it("keeps the composer outside independently scrollable workspace regions", () => {
@@ -73,10 +72,11 @@ describe("CaseWorkspace", () => {
   it("defines desktop inner scrolling and resets the viewport constraint on mobile", () => {
     const css = readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8");
 
-    expect(css).toMatch(/\.workspace-grid\s*{[^}]*height:\s*calc\(100dvh - 13rem\)[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(/\.case-page\s*{[^}]*height:\s*calc\(100dvh - 4\.5rem\)[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(/\.workspace-grid\s*{[^}]*flex:\s*1[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.chat-panel\s*{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.message-list\s*{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
-    expect(css).toMatch(/\.workspace-sidebar\s*{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.inspector-body\s*{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
     expect(css).toMatch(/@media \(max-width:\s*820px\)[\s\S]*\.workspace-grid\s*{[^}]*height:\s*auto[^}]*overflow:\s*visible/s);
   });
 
@@ -184,8 +184,7 @@ describe("CaseWorkspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    expect(await screen.findByRole("status", { name: "Intake complete" }))
-      .toHaveTextContent("Enough information has been collected to begin legal research");
+    expect(await screen.findByRole("button", { name: "Start legal research" })).toBeInTheDocument();
   });
 
   it("retains the authoritative persisted user message and offers assistant retry", async () => {

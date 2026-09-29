@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { MessageContent } from "@/components/chat/message-content";
 
@@ -18,16 +18,20 @@ export function MessageList({
   messages,
   intakeReady = false,
   assistantPending = false,
+  workflow,
 }: {
   messages: ChatMessageView[];
   intakeReady?: boolean;
   assistantPending?: boolean;
+  workflow?: ReactNode;
 }) {
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
-  }, [messages, intakeReady]);
+    const list = listRef.current;
+    if (list && nearBottomRef.current) list.scrollTo?.({ top: list.scrollHeight });
+  }, [messages, intakeReady, assistantPending]);
 
   if (messages.length === 0) {
     return (
@@ -39,7 +43,15 @@ export function MessageList({
   }
 
   return (
-    <div className="message-list" aria-live="polite">
+    <div
+      ref={listRef}
+      className="message-list"
+      aria-live="polite"
+      onScroll={(event) => {
+        const list = event.currentTarget;
+        nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight <= 96;
+      }}
+    >
       {messages.map((message) => (
         <article
           className={`message ${message.role.toLowerCase()}`}
@@ -63,13 +75,13 @@ export function MessageList({
           <span>NyaayVaad is reviewing your message</span><span className="thinking-dots" aria-hidden="true">…</span>
         </article>
       ) : null}
+      {workflow}
       {intakeReady ? (
         <aside className="intake-ready-message" role="status" aria-label="Intake complete">
           <strong>Intake complete</strong>
           <span>Enough information has been collected to begin legal research.</span>
         </aside>
       ) : null}
-      <div ref={endRef} />
     </div>
   );
 }

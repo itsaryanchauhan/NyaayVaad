@@ -5,6 +5,7 @@ import { CaseWorkspace } from "@/components/chat/case-workspace";
 import { AppShell } from "@/components/layout/app-shell";
 import { caseIdSchema } from "@/domain/cases";
 import { AppError } from "@/domain/errors";
+import { hashIntakeProfile } from "@/domain/intake-review";
 import { requireUser } from "@/lib/auth/user";
 import { createServices } from "@/services/container";
 
@@ -41,6 +42,7 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
           caseId={caseId}
           initialMessages={messages.map((message) => ({ ...message, createdAt: message.createdAt.toISOString() }))}
           initialProfile={caseRecord.profile}
+          initialProfileHash={hashIntakeProfile(caseRecord.profile)}
           initialStatus={caseRecord.status}
           initialResearch={research ? {
             ...research,

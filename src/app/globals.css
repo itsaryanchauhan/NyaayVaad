@@ -92,11 +92,13 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .auth-switch a { color: var(--registry-bright); font-weight: 700; }
 
 .app-frame { min-height: 100vh; }
+.app-frame:has(.case-page) { height: 100dvh; overflow: hidden; }
 .app-header { min-height: 4.5rem; display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(1.2rem, 4vw, 4rem); background: var(--registry); color: white; border-bottom: 3px solid var(--saffron); }
 .header-account { display: flex; align-items: center; gap: 1rem; font-size: .88rem; }
 .header-account .text-button { color: #d3e5df; }
 
 .dashboard-page, .case-page { width: min(100%, 92rem); margin: 0 auto; padding: clamp(1.5rem, 4vw, 4rem); }
+.case-page { height: calc(100dvh - 4.5rem); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-heading { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
 .page-heading h1, .case-titlebar h1 { font-size: clamp(2.25rem, 4vw, 4rem); letter-spacing: -.045em; margin-bottom: .3rem; }
 .page-heading p:last-child { color: var(--muted); margin-bottom: 0; }
@@ -116,7 +118,7 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .case-titlebar a { color: var(--registry-bright); font-size: .86rem; font-weight: 700; }
 .case-titlebar h1 { margin: .45rem 0 0; font-size: clamp(2rem, 3.5vw, 3.6rem); }
 .privacy-note { color: var(--muted); font-size: .8rem; }
-.workspace-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, .8fr); height: calc(100dvh - 13rem); max-height: calc(100dvh - 13rem); min-height: 0; overflow: hidden; border: 1px solid var(--line); background: white; }
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(19rem, .8fr); flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: white; }
 .chat-panel { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; overflow: hidden; border-right: 1px solid var(--line); }
 .message-list { min-height: 0; overflow-y: auto; padding: clamp(1rem, 3vw, 2.5rem); display: flex; flex-direction: column; gap: 1.35rem; }
 .message { max-width: 75%; line-height: 1.65; padding: 1rem 1.1rem; }
@@ -163,7 +165,21 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .composer-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .composer-footer span { color: var(--muted); font-size: .72rem; }
 .profile-panel { padding: clamp(1.2rem, 2.5vw, 2rem); background: #f8faf9; overflow-y: auto; }
-.workspace-sidebar { min-height: 0; background: #f8faf9; overflow-y: auto; }
+.workspace-sidebar { min-height: 0; background: #f8faf9; overflow: hidden; }
+.case-inspector { height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.inspector-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); background: white; }
+.inspector-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); padding: .85rem .45rem; font-size: .72rem; font-weight: 750; cursor: pointer; }
+.inspector-tabs button[aria-selected="true"] { border-bottom-color: var(--saffron); color: var(--registry); }
+.inspector-body { min-height: 0; overflow-y: auto; }
+.workflow-card { align-self: stretch; border: 1px solid color-mix(in srgb, var(--registry-bright) 28%, var(--line)); border-left: 4px solid var(--registry-bright); border-radius: .6rem; background: #f7fbf9; padding: 1rem 1.1rem; }
+.workflow-card h3 { margin: .2rem 0 .55rem; font-size: 1.05rem; }
+.workflow-card > p:not(.section-label), .workflow-source { color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.workflow-card .primary-button, .workflow-card .secondary-button { margin-top: .55rem; }
+.workflow-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.review-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+.review-fields div { border-top: 1px solid var(--line); padding-top: .5rem; }
+.review-fields dt { color: var(--muted); font-size: .68rem; font-weight: 750; }
+.review-fields dd { margin: .2rem 0 0; font-size: .83rem; line-height: 1.4; }
 .workspace-sidebar .profile-panel { overflow: visible; }
 .research-panel { border-top: 1px solid var(--line); padding: clamp(1.2rem, 2.5vw, 2rem); }
 .research-panel h2 { font-size: 1.35rem; margin-bottom: .55rem; }
@@ -217,18 +233,20 @@ h1, h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
 .confidence { display: block; color: var(--registry-bright); font-size: .7rem; margin-top: .45rem; }
 
 @media (max-width: 820px) {
+  .app-frame:has(.case-page) { height: auto; overflow: visible; }
   .landing { display: block; background: white; }
   .landing-nav { background: var(--registry); color: white; }
   .landing-copy { padding: 4rem 1.4rem; }
   .landing-copy h1 { font-size: clamp(2.8rem, 13vw, 4.8rem); }
   .landing-ledger { background: var(--registry); margin: 0; padding: 2.5rem 1.4rem; }
   .page-heading, .case-titlebar { align-items: start; flex-direction: column; }
+  .case-page { height: auto; overflow: visible; }
   .workspace-grid { display: flex; flex-direction: column-reverse; height: auto; max-height: none; overflow: visible; border-left: 0; border-right: 0; }
   .profile-panel { max-height: none; border-bottom: 1px solid var(--line); }
   .profile-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
   .chat-panel { border-right: 0; min-height: 65vh; overflow: visible; }
   .message-list { max-height: 58vh; }
-  .workspace-sidebar { overflow: visible; }
+  .workspace-sidebar, .case-inspector, .inspector-body { height: auto; overflow: visible; }
   .message { max-width: 90%; }
 }
 

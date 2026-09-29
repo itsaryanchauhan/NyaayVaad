@@ -26,6 +26,7 @@ interface ResearchPanelProps {
   initialResearch?: ResearchViewClient | null;
   onStatusChange(status: CaseStatusValue): void;
   onEvidenceAvailabilityChange?(available: boolean): void;
+  readOnly?: boolean;
 }
 
 interface ApiBody {
@@ -39,10 +40,12 @@ export function ResearchPanel({
   initialResearch = null,
   onStatusChange,
   onEvidenceAvailabilityChange,
+  readOnly = false,
 }: ResearchPanelProps) {
   const [research, setResearch] = useState(initialResearch);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  useEffect(() => setResearch(initialResearch), [initialResearch]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}/research`, { cache: "no-store" });
@@ -128,12 +131,12 @@ export function ResearchPanel({
         </div>
       ) : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
-      {canStart || jobStatus === "PENDING" ? (
+      {!readOnly && (canStart || jobStatus === "PENDING") ? (
         <button className="primary-button" disabled={pending} onClick={() => void begin()}>
           {pending ? "Starting…" : jobStatus === "PENDING" ? "Resume research" : "Begin research"}
         </button>
       ) : null}
-      {jobStatus === "FAILED" ? (
+      {!readOnly && jobStatus === "FAILED" ? (
         <button className="primary-button" disabled={pending} onClick={() => void begin(true)}>
           {pending ? "Retrying…" : "Retry research"}
         </button>
