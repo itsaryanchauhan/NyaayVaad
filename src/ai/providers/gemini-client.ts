@@ -100,8 +100,21 @@ export class GeminiClient {
       if (response.status === 401 || response.status === 403) {
         throw new AppError("PROVIDER_AUTHENTICATION", "The report provider is not configured correctly.", 503, false);
       }
+      if (response.status === 400) {
+        throw new AppError(
+          "PROVIDER_MALFORMED_REQUEST",
+          "The report provider rejected the structured request.",
+          502,
+          false,
+        );
+      }
       if (!response.ok) {
-        throw new AppError("PROVIDER_FAILURE", "The report provider could not complete the request.", 502, response.status >= 500);
+        throw new AppError(
+          response.status >= 500 ? "PROVIDER_UNAVAILABLE" : "PROVIDER_FAILURE",
+          "The report provider could not complete the request.",
+          502,
+          response.status >= 500,
+        );
       }
 
       const text = await response.text();

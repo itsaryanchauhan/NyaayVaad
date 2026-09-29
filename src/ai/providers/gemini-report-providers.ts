@@ -16,6 +16,7 @@ import {
   structuredLegalReportSchema,
 } from "@/domain/report";
 import { AppError } from "@/domain/errors";
+import { geminiStructuredReportJsonSchema } from "@/ai/providers/gemini-report-schema";
 
 function providerSchema<T extends z.ZodType>(schema: T) {
   const converted = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
@@ -37,6 +38,10 @@ function parseProviderOutput<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
+export function validateGeminiReportResponse(value: unknown) {
+  return parseProviderOutput(structuredLegalReportSchema, value);
+}
+
 export class GeminiReportProvider implements ReportProvider {
   readonly provider = "gemini";
   readonly model: string;
@@ -51,10 +56,10 @@ export class GeminiReportProvider implements ReportProvider {
     const output = await this.client.generateJson({
       system: legalReportSystemPrompt,
       user: buildLegalReportUserPrompt(input),
-      responseJsonSchema: providerSchema(structuredLegalReportSchema),
+      responseJsonSchema: geminiStructuredReportJsonSchema,
     });
     return {
-      report: parseProviderOutput(structuredLegalReportSchema, output.value),
+      report: validateGeminiReportResponse(output.value),
       usage: output.usage,
     };
   }
