@@ -146,6 +146,7 @@ model Case {
   researchResult ResearchResult?
   reportJob      ReportJob?
   reports        LegalReport[]
+  documents      CaseDocument[]
 
   @@index([userId, updatedAt])
 }
@@ -182,10 +183,40 @@ model Message {
   case          Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
   inReplyTo     Message?     @relation("MessageReplies", fields: [inReplyToMessageId], references: [id], onDelete: SetNull)
   replies       Message[]    @relation("MessageReplies")
+  documents     MessageCaseDocument[]
   summaryMarker ConversationSummary[] @relation("SummaryCheckpoint")
 
   @@unique([caseId, clientRequestId])
   @@index([caseId, createdAt, id])
+}
+
+model CaseDocument {
+  id            String   @id @default(uuid()) @db.Uuid
+  caseId        String   @db.Uuid
+  originalName  String
+  mediaType     String
+  byteSize      Int
+  textHash      String
+  extractedText String
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+  case          Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  messages      MessageCaseDocument[]
+
+  @@unique([caseId, textHash])
+  @@index([caseId, createdAt])
+}
+
+model MessageCaseDocument {
+  messageId  String @db.Uuid
+  documentId String @db.Uuid
+  position   Int
+  message    Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  document   CaseDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, documentId])
+  @@unique([messageId, position])
+  @@index([documentId])
 }
 
 model ConversationSummary {

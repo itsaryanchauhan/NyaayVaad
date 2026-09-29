@@ -1,4 +1,5 @@
 import type { CaseProfileState } from "@/domain/case-profile";
+import type { ExtractedCaseDocument } from "@/documents/interfaces/document-text-extractor";
 import type { ResearchCaseStatusValue } from "@/domain/research";
 import type {
   ResearchJobStatusValue,
@@ -53,6 +54,25 @@ export interface MessageRecord {
   clientRequestId: string | null;
   inReplyToMessageId: string | null;
   createdAt: Date;
+}
+
+export interface CaseDocumentRecord extends ExtractedCaseDocument {
+  id: string;
+  caseId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CaseDocumentRepository {
+  saveOwned(userId: string, caseId: string, document: ExtractedCaseDocument): Promise<CaseDocumentRecord | null>;
+  listOwned(userId: string, caseId: string): Promise<CaseDocumentRecord[] | null>;
+  linkToUserMessageOwned(input: {
+    userId: string;
+    caseId: string;
+    messageId: string;
+    documentIds: string[];
+  }): Promise<boolean>;
+  loadMessageContextOwned(userId: string, caseId: string, messageId: string): Promise<CaseDocumentRecord[] | null>;
 }
 
 export interface ConversationSummaryRecord {
