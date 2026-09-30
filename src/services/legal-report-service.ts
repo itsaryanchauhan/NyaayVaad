@@ -105,7 +105,10 @@ export class LegalReportService {
         if (!(await this.renew(claim, "REPAIR"))) return { outcome: "LEASE_LOST" };
         const repairedOutput = await this.dependencies.reportProvider.generateReport({
           ...prepared.input,
-          repair: { rejectedClaims },
+          repair: {
+            rejectedClaims,
+            originalReport: generation.report,
+          },
         });
         const repaired = {
           ...repairedOutput,
@@ -135,7 +138,7 @@ export class LegalReportService {
       if (!verification.allSupported) {
         throw new AppError(
           "VERIFICATION_FAILED",
-          "The generated report contained claims that could not be verified.",
+          "The retrieved judgments did not support every generated legal claim strongly enough. Review the research sources or retry after adding more relevant evidence.",
           422,
         );
       }

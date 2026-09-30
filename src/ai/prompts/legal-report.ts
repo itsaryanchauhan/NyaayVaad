@@ -32,7 +32,7 @@ export function buildLegalReportUserPrompt(input: ReportGenerationInput) {
   }));
   return JSON.stringify({
     task: input.repair
-      ? "Repair the rejected claims without adding new sources. Preserve supported content."
+      ? "Repair only the rejected claims in repair.originalReport without adding new sources. Preserve supported claims, their identifiers, and their displayed text unchanged."
       : "Create the structured legal-information report.",
     caseProfile: input.caseProfile,
     researchSummary: input.researchSummary,

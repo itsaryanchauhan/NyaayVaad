@@ -55,7 +55,6 @@ export function ResearchWorkflowCard({ caseId, caseStatus, initialResearch, onCh
       {job?.status === "FAILED" ? <p className="inline-error">{job.errorMessage ?? "Research stopped before completion."}</p> : null}
       {result ? <>
         <p>Found {result.candidateDocumentCount} candidate judgments, selected {result.selectedDocumentCount}, and preserved {result.evidenceCount} evidence passages from {result.queryCount} searches.</p>
-        {result.documents.slice(0, 3).map((document) => <p className="workflow-source" key={document.documentId}>{document.title}</p>)}
         <button className="text-button" type="button" onClick={onInspect}>Review research details</button>
       </> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}

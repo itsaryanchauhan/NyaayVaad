@@ -26,7 +26,7 @@ export function MessageComposer({ value, pending, onChange, onSubmit, attachment
         }}
         maxLength={8_000}
         placeholder="Describe what happened, or answer the question above…"
-        rows={3}
+        rows={2}
         disabled={pending}
       />
       <div className="composer-footer">

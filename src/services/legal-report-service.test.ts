@@ -216,6 +216,10 @@ describe("LegalReportService", () => {
       status: "UNSUPPORTED",
       reason: "Too broad.",
     }]);
+    expect(repairInput.repair.originalReport).toEqual(expect.objectContaining({
+      title: "Verified legal research report",
+      claims: expect.arrayContaining([expect.objectContaining({ id: "claim-1" })]),
+    }));
   });
 
   it("fails instead of publishing when unsupported claims remain after the repair limit", async () => {
@@ -224,6 +228,7 @@ describe("LegalReportService", () => {
     expect(parts.reports.complete).not.toHaveBeenCalled();
     expect(parts.reports.fail).toHaveBeenCalledWith(expect.objectContaining({
       category: "VERIFICATION_FAILED",
+      message: "The retrieved judgments did not support every generated legal claim strongly enough. Review the research sources or retry after adding more relevant evidence.",
     }));
     expect(parts.reportProvider.generateReport).toHaveBeenCalledTimes(2);
   });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { humanReportStage } from "@/components/reports/report-stage";
 import type { CaseStatusValue, ReportView } from "@/repositories/contracts";
 
 export type ReportViewClient = Omit<ReportView, "job" | "latestReport" | "versions"> & {
@@ -107,7 +108,7 @@ export function ReportPanel({
       {queued ? <p>The report is queued. Resume it if the original trigger was interrupted.</p> : null}
       {staleRunning ? <p>The report worker stopped responding. Resume the persisted job safely.</p> : null}
       {job?.status === "RUNNING" && !staleRunning ? (
-        <p>Generating and checking citations — {job.stage.toLocaleLowerCase().replaceAll("_", " ")}.</p>
+        <p>{humanReportStage(job.stage)}</p>
       ) : null}
       {job?.status === "FAILED" ? (
         <p className="report-failure">{job.errorMessage ?? "Report generation stopped before completion."}</p>

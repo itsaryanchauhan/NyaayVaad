@@ -70,10 +70,23 @@ function normalizeStructuredReportShape(value: unknown): unknown {
   const rawClaims = value.claims;
   if (!rawClaims.every(isRecord)) return value;
 
+  const validClaimId = /^claim-[a-zA-Z0-9_-]+$/;
+  const reservedClaimIds = new Set(
+    rawClaims.flatMap((claim) =>
+      typeof claim.id === "string" && validClaimId.test(claim.id) ? [claim.id] : []),
+  );
+  const usedCanonicalIds = new Set<string>();
   const claimByRawId = new Map<string, { claim: Record<string, unknown>; canonicalId: string }>();
   for (const [index, claim] of rawClaims.entries()) {
     if (typeof claim.id !== "string" || claimByRawId.has(claim.id)) return value;
-    claimByRawId.set(claim.id, { claim, canonicalId: `claim-${index + 1}` });
+    let canonicalId = validClaimId.test(claim.id) ? claim.id : `claim-${index + 1}`;
+    let suffix = index + 1;
+    while (usedCanonicalIds.has(canonicalId) || (!validClaimId.test(claim.id) && reservedClaimIds.has(canonicalId))) {
+      suffix += 1;
+      canonicalId = `claim-${suffix}`;
+    }
+    usedCanonicalIds.add(canonicalId);
+    claimByRawId.set(claim.id, { claim, canonicalId });
   }
 
   const usedClaimIds = new Set<string>();
@@ -101,7 +114,7 @@ function normalizeStructuredReportShape(value: unknown): unknown {
   });
 
   const normalizedClaims = rawClaims
-    .map((claim, index) => ({ ...claim, id: `claim-${index + 1}` }))
+    .map((claim) => ({ ...claim, id: claimByRawId.get(String(claim.id))!.canonicalId }))
     .filter((claim) => usedClaimIds.has(String(claim.id)));
   return { ...value, claims: normalizedClaims, sections: normalizedSections };
 }

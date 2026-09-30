@@ -76,8 +76,19 @@ describe("CaseWorkspace", () => {
     expect(css).toMatch(/\.workspace-grid\s*{[^}]*flex:\s*1[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.chat-panel\s*{[^}]*min-height:\s*0[^}]*overflow:\s*hidden/s);
     expect(css).toMatch(/\.message-list\s*{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.message-list\s*{[^}]*overscroll-behavior:\s*contain[^}]*scrollbar-gutter:\s*stable/s);
     expect(css).toMatch(/\.inspector-body\s*{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/s);
+    expect(css).toMatch(/\.case-titlebar\s*>\s*div\s*{[^}]*display:\s*flex[^}]*align-items:\s*baseline/s);
+    expect(css).toMatch(/\.case-titlebar h1\s*{[^}]*font-size:\s*clamp\(1\.45rem,\s*2vw,\s*2rem\)/s);
     expect(css).toMatch(/@media \(max-width:\s*820px\)[\s\S]*\.workspace-grid\s*{[^}]*height:\s*auto[^}]*overflow:\s*visible/s);
+  });
+
+  it("uses a compact two-line message composer", () => {
+    render(
+      <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
+    );
+
+    expect(screen.getByLabelText("Message")).toHaveAttribute("rows", "2");
   });
 
   it("prevents duplicate sends while a request is pending", async () => {

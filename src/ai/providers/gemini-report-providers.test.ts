@@ -196,6 +196,26 @@ describe("GeminiReportProvider", () => {
     expect(output.report.claims[0]?.evidenceIds).toEqual(["E1"]);
   });
 
+  it("preserves valid claim identifiers so repair attempts can target the same claims", async () => {
+    const repaired = report();
+    repaired.claims[0]!.id = "claim-7";
+    for (const section of repaired.sections.slice(0, -1)) {
+      section.blocks[0]!.claimIds = ["claim-7"];
+    }
+    const fetcher = vi.fn().mockResolvedValue(geminiResponse(repaired));
+    const provider = new GeminiReportProvider({
+      apiKey: "secret",
+      model: "gemini-report",
+      timeoutMs: 10_000,
+      fetch: fetcher,
+    });
+
+    const output = await provider.generateReport(input());
+
+    expect(output.report.claims[0]?.id).toBe("claim-7");
+    expect(output.report.sections[0]?.blocks[0]?.claimIds).toEqual(["claim-7"]);
+  });
+
   it("classifies rate limits, authentication errors, and timeouts safely", async () => {
     const fetcher = vi
       .fn()

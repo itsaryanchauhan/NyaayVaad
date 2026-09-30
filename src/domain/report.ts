@@ -217,6 +217,7 @@ export interface ReportGenerationInput {
   evidence: PreparedReportEvidence[];
   repair?: {
     rejectedClaims: Array<{ id: string; status: ClaimVerificationStatus; reason: string }>;
+    originalReport: StructuredLegalReport;
   };
 }
 

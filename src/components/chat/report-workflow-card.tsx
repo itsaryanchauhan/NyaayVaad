@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import type { ReportViewClient } from "@/components/reports/report-panel";
+import { humanReportStage } from "@/components/reports/report-stage";
 import type { CaseStatusValue } from "@/repositories/contracts";
 
 export function ReportWorkflowCard({ caseId, caseStatus, hasEvidence, initialReport, onChange, onStatusChange, onInspect }: {
@@ -47,7 +48,7 @@ export function ReportWorkflowCard({ caseId, caseStatus, hasEvidence, initialRep
     <h3>{view.latestReport ? `Verified report v${view.latestReport.version}` : "Create a citation-checked report"}</h3>
     {ready ? <p>The retrieved evidence is ready to be explained in a structured report.</p> : null}
     {job?.status === "PENDING" ? <p role="status">Report is queued and waiting to start.</p> : null}
-    {job?.status === "RUNNING" ? <p role="status">Generating report: {job.stage.toLowerCase().replaceAll("_", " ")}.</p> : null}
+    {job?.status === "RUNNING" ? <p role="status">{humanReportStage(job.stage)}</p> : null}
     {job?.status === "FAILED" ? <p className="inline-error">{job.errorMessage ?? "Report generation stopped."}</p> : null}
     {view.latestReport ? <div className="workflow-actions"><Link className="primary-button" href={`/cases/${caseId}/report`}>Read report</Link><a className="secondary-button" href={`/api/cases/${caseId}/report/${view.latestReport.id}/pdf`}>Download PDF</a><button className="text-button" type="button" onClick={onInspect}>Report details</button></div> : null}
     {error ? <p className="inline-error" role="alert">{error}</p> : null}
