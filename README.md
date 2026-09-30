@@ -33,6 +33,7 @@ npm run dev
 | `CHAT_PROVIDER` / `STRUCTURED_PROVIDER` | Milestone 1/2 Groq provider selection. |
 | `GROQ_API_KEY`, `GROQ_CHAT_MODEL`, `GROQ_STRUCTURED_MODEL` | Server-only Groq configuration. |
 | `CASE_PROFILE_*`, `CONVERSATION_*` | Intake readiness, merge, and memory bounds. |
+| `CASE_DOCUMENT_MAX_BYTES`, `CASE_DOCUMENT_MAX_TEXT_CHARS`, `CASE_DOCUMENT_MAX_PER_MESSAGE` | Local PDF/DOCX/TXT extraction limits; defaults 10 MB, 50,000 characters, and 3 files. |
 | `RESEARCH_SOURCE_MODE` | `preloaded_corpus` (default prototype deployment) or `live_indian_kanoon`. |
 | `INDIAN_KANOON_*`, `RESEARCH_*` | Optional live Indian Kanoon access, research bounds, and durable lease configuration. |
 | `EMBEDDING_MODEL` | Fixed to `Xenova/bge-small-en-v1.5` for `vector(384)`. |
@@ -64,7 +65,13 @@ The retry target must be a user message in the authenticated user's case. Repeat
 
 Deploy `20260926010000_chat_delivery_recovery` before using this behavior. Existing messages remain compatible because both recovery fields are nullable. `DATABASE_URL` should stay on the runtime/transaction pool; migrations must use `DIRECT_URL` on a direct or Supavisor session-mode connection (commonly port 5432), not the transaction-pooler port 6543.
 
-User document upload, client/server text extraction, and OCR remain intentionally deferred. The current prototype accepts typed chat input and researches the preloaded public legal corpus; it does not claim to ingest user-supplied NDAs or other files yet.
+## Chat-led case workflow and private attachments
+
+The conversation is the workflow controller. A complete-looking first message remains `INTAKE`: the assistant presents the structured issue, jurisdiction, facts, and desired outcome for review. The user may correct those details in ordinary chat, type a clear confirmation, or use the in-chat confirmation control. Only confirmation of the currently displayed profile hash moves the case to `READY_FOR_RESEARCH`; stale confirmations are rejected. Later profile changes do not regress active/completed research or report states, but provenance hashes allow old reports to be identified as stale.
+
+Research and report start/retry/progress/result controls live in the message stream. The right side is a read-only, keyboard-accessible inspector with **Case details**, **Legal research**, and **Final report** tabs. Desktop scrolling is contained to message history and inspector content; the composer and tab header remain fixed. Mobile uses natural document flow.
+
+Users may attach up to three `.pdf`, `.docx`, or `.txt` files to a message. Text extraction is performed on the application server with local open-source libraries; no paid document API is called. Only normalized extracted text plus safe metadata and a content hash are persisted. The uploaded binary is not retained, and case documents are not embedded into the shared legal corpus. Image-only/scanned PDFs are rejected with an OCR-required message; OCR, images, legacy `.doc`, and password-protected files remain unsupported. Every upload, message link, and read is owner-scoped through the authenticated case. The two new tables also have owner-following RLS policies as defence in depth.
 
 ## Preloaded legal corpus for deployment
 
@@ -192,6 +199,8 @@ The report context comes only from the completed owned `ResearchResult`. Selecti
 
 `GeminiReportProvider` uses the fixed official Gemini API origin, server-only key header, timeout/retry handling, JSON-schema response mode, and strict Zod validation. The prompt treats all case/evidence content as untrusted data, forbids new research and invented law, separates user facts from authority, and requires explicit claim ids plus evidence ids.
 
+Gemini receives a deliberately small, hand-authored structural JSON schema because its serving API rejects schemas with excessive constraint state. The returned object is still passed through the complete internal Zod schema, including identifier formats, bounds, cross-reference rules, required sections, and claim/block consistency. The provider-facing schema is therefore a generation aid, not the application trust boundary.
+
 Raw Gemini responses and full prompts are not persisted. Validated normalized sections, blocks, claims, verification results, and citations are persisted instead.
 
 ## Claim and citation verification
@@ -233,6 +242,9 @@ POST /api/cases/:caseId/report/retry
 POST /api/cases/:caseId/report/recover
 POST /api/cases/:caseId/report/regenerate
 GET  /api/cases/:caseId/report/:reportId/pdf
+POST /api/cases/:caseId/confirmation
+GET  /api/cases/:caseId/documents
+POST /api/cases/:caseId/documents
 ```
 
 The workspace shows ready, queued, generation/verification, failed, complete, and stale states. `/cases/:caseId/report` renders the selected immutable version. Citation markers open source metadata and the exact supporting excerpt, with links taken only from trusted persisted provider metadata.
@@ -257,6 +269,7 @@ DATABASE_URL='postgresql://postgres:password@127.0.0.1:55432/nyaayvaad_test' \
 npm run test:run -- \
   src/repositories/prisma/research-database.integration.test.ts \
   src/repositories/prisma/report-database.integration.test.ts
+  src/repositories/prisma/case-document-database.integration.test.ts
 ```
 
 Actual local BGE loading remains:
@@ -284,6 +297,6 @@ A real Gemini or Indian Kanoon integration is considered verified only when genu
 
 - Redis, BullMQ, dedicated/distributed workers, and scheduled scanners
 - automatic research refresh, hybrid retrieval, reranking, and autonomous research
-- uploaded legal documents, OCR, and multiple research providers
+- OCR, arbitrary document ingestion into the research corpus, and multiple research providers
 - streaming report generation and editable/collaborative reports
 - public report-sharing links, email delivery, billing, subscriptions, admin/analytics dashboards, and lawyer marketplace

@@ -10,6 +10,6 @@ describe("case document migration", () => {
     expect(sql).toContain('CREATE UNIQUE INDEX "CaseDocument_caseId_textHash_key"');
     expect(sql).toContain('ON DELETE CASCADE');
     expect(sql).toContain('ALTER TABLE "CaseDocument" ENABLE ROW LEVEL SECURITY');
-    expect(sql).toContain('c."userId" = auth.uid()::text');
+    expect(sql).toContain('c."userId" = auth.uid()');
   });
 });

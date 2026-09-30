@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 export interface UploadedAttachment {
   id: string;
@@ -17,13 +17,11 @@ interface UploadResponse {
 export function AttachmentComposer({
   caseId,
   disabled,
-  resetToken,
   onChange,
   onBusyChange,
 }: {
   caseId: string;
   disabled: boolean;
-  resetToken: number;
   onChange(attachments: UploadedAttachment[]): void;
   onBusyChange(busy: boolean): void;
 }) {
@@ -31,14 +29,6 @@ export function AttachmentComposer({
   const [uploading, setUploading] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setAttachments([]);
-    setUploading([]);
-    setError(undefined);
-    onChange([]);
-    onBusyChange(false);
-  }, [resetToken, onChange, onBusyChange]);
 
   async function upload(files: FileList | null) {
     if (!files) return;

@@ -14,7 +14,7 @@ describe("AttachmentComposer", () => {
       data: { id: "doc-1", originalName: "lease.txt", mediaType: "text/plain", byteSize: 30 },
     }), { status: 201, headers: { "Content-Type": "application/json" } })));
     render(<AttachmentComposer
-      caseId="case-1" disabled={false} resetToken={0}
+      caseId="case-1" disabled={false}
       onChange={onChange} onBusyChange={() => undefined}
     />);
 
@@ -31,7 +31,7 @@ describe("AttachmentComposer", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       error: { message: "No usable text was found. Scanned documents need OCR." },
     }), { status: 400, headers: { "Content-Type": "application/json" } })));
-    render(<AttachmentComposer caseId="case-1" disabled={false} resetToken={0} onChange={() => undefined} onBusyChange={() => undefined} />);
+    render(<AttachmentComposer caseId="case-1" disabled={false} onChange={() => undefined} onBusyChange={() => undefined} />);
     fireEvent.change(screen.getByLabelText("Choose documents"), {
       target: { files: [new File(["scan"], "scan.pdf", { type: "application/pdf" })] },
     });

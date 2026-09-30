@@ -43,7 +43,6 @@ export function ReportPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [expiredLease, setExpiredLease] = useState<string | null>(null);
-  useEffect(() => setView(initialReport), [initialReport]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}/report`, { cache: "no-store" });

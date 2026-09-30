@@ -117,10 +117,83 @@ describe("GeminiReportProvider", () => {
       code: "PROVIDER_MALFORMED_RESPONSE",
     });
 
-    malformed.mockResolvedValueOnce(geminiResponse({ title: "missing fields" }));
+    malformed
+      .mockResolvedValueOnce(geminiResponse({ title: "missing fields" }))
+      .mockResolvedValueOnce(geminiResponse({ title: "still missing fields" }));
     await expect(provider.generateReport(input())).rejects.toMatchObject({
       code: "PROVIDER_MALFORMED_RESPONSE",
     });
+  });
+
+  it("makes one bounded structural repair request before rejecting model drift", async () => {
+    const malformed = report();
+    malformed.claims[0]!.evidenceIds = ["not-an-evidence-id"];
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(geminiResponse(malformed))
+      .mockResolvedValueOnce(geminiResponse(report()));
+    const provider = new GeminiReportProvider({
+      apiKey: "secret",
+      model: "gemini-report",
+      timeoutMs: 10_000,
+      fetch: fetcher,
+    });
+
+    const output = await provider.generateReport(input());
+
+    expect(output.report.claims[0]?.id).toBe("claim-1");
+    expect(output.usage).toEqual({ inputTokens: 202, outputTokens: 104 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const repairBody = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body)) as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    expect(repairBody.contents[0]?.parts[0]?.text).toContain("allowedEvidenceIds");
+    expect(repairBody.contents[0]?.parts[0]?.text).toContain("claim-1");
+  });
+
+  it("normalizes provider-only claim ids and splits multi-claim display blocks without changing evidence", async () => {
+    const malformed = report();
+    malformed.claims = [
+      { ...malformed.claims[0]!, id: "CLAIM_1" },
+      {
+        ...malformed.claims[0]!,
+        id: "CLAIM_2",
+        text: "The authority also discusses rent agreements.",
+      },
+    ];
+    malformed.sections[0]!.blocks[0] = {
+      kind: "PARAGRAPH",
+      text: "Combined prose that must not bypass claim verification.",
+      claimIds: ["CLAIM_1", "CLAIM_2"],
+    };
+    for (const section of malformed.sections.slice(1, -1)) {
+      section.blocks[0]!.claimIds = ["CLAIM_1"];
+    }
+    const fetcher = vi.fn().mockResolvedValue(geminiResponse(malformed));
+    const provider = new GeminiReportProvider({
+      apiKey: "secret",
+      model: "gemini-report",
+      timeoutMs: 10_000,
+      fetch: fetcher,
+    });
+
+    const output = await provider.generateReport(input());
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(output.report.claims.map(({ id }) => id)).toEqual(["claim-1", "claim-2"]);
+    expect(output.report.sections[0]?.blocks).toEqual([
+      {
+        kind: "PARAGRAPH",
+        text: "The authority discusses notice.",
+        claimIds: ["claim-1"],
+      },
+      {
+        kind: "PARAGRAPH",
+        text: "The authority also discusses rent agreements.",
+        claimIds: ["claim-2"],
+      },
+    ]);
+    expect(output.report.claims[0]?.evidenceIds).toEqual(["E1"]);
   });
 
   it("classifies rate limits, authentication errors, and timeouts safely", async () => {

@@ -7,6 +7,7 @@ import {
   claimVerificationSystemPrompt,
 } from "@/ai/prompts/claim-verification";
 import {
+  buildLegalReportSchemaRepairPrompt,
   buildLegalReportUserPrompt,
   legalReportSystemPrompt,
 } from "@/ai/prompts/legal-report";
@@ -38,6 +39,73 @@ function parseProviderOutput<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
+function addUsage(
+  left: { inputTokens: number | null; outputTokens: number | null },
+  right: { inputTokens: number | null; outputTokens: number | null },
+) {
+  return {
+    inputTokens: left.inputTokens === null && right.inputTokens === null
+      ? null
+      : (left.inputTokens ?? 0) + (right.inputTokens ?? 0),
+    outputTokens: left.outputTokens === null && right.outputTokens === null
+      ? null
+      : (left.outputTokens ?? 0) + (right.outputTokens ?? 0),
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Gemini can preserve the requested information while drifting on provider-only
+ * identifiers or grouping several claims into one display block. Canonicalize
+ * only that presentation shape here. Evidence identifiers and claim source
+ * fields are deliberately left untouched for the strict schema and verifier.
+ */
+function normalizeStructuredReportShape(value: unknown): unknown {
+  if (!isRecord(value) || !Array.isArray(value.claims) || !Array.isArray(value.sections)) {
+    return value;
+  }
+  const rawClaims = value.claims;
+  if (!rawClaims.every(isRecord)) return value;
+
+  const claimByRawId = new Map<string, { claim: Record<string, unknown>; canonicalId: string }>();
+  for (const [index, claim] of rawClaims.entries()) {
+    if (typeof claim.id !== "string" || claimByRawId.has(claim.id)) return value;
+    claimByRawId.set(claim.id, { claim, canonicalId: `claim-${index + 1}` });
+  }
+
+  const usedClaimIds = new Set<string>();
+  const normalizedSections = value.sections.map((section) => {
+    if (!isRecord(section) || !Array.isArray(section.blocks)) return section;
+    const isLimitations = section.key === "LIMITATIONS";
+    const blocks = section.blocks.flatMap((block) => {
+      if (!isRecord(block) || !Array.isArray(block.claimIds)) return [block];
+      if (isLimitations) return [{ ...block, claimIds: [] }];
+      const uniqueRawIds = [...new Set(block.claimIds)];
+      if (!uniqueRawIds.every((id): id is string => typeof id === "string")) return [block];
+      const references = uniqueRawIds.map((id) => claimByRawId.get(id));
+      if (references.some((reference) => !reference)) return [block];
+      return references.map((reference) => {
+        const resolved = reference!;
+        usedClaimIds.add(resolved.canonicalId);
+        return {
+          ...block,
+          text: resolved.claim.text,
+          claimIds: [resolved.canonicalId],
+        };
+      });
+    });
+    return { ...section, blocks };
+  });
+
+  const normalizedClaims = rawClaims
+    .map((claim, index) => ({ ...claim, id: `claim-${index + 1}` }))
+    .filter((claim) => usedClaimIds.has(String(claim.id)));
+  return { ...value, claims: normalizedClaims, sections: normalizedSections };
+}
+
 export function validateGeminiReportResponse(value: unknown) {
   return parseProviderOutput(structuredLegalReportSchema, value);
 }
@@ -58,8 +126,29 @@ export class GeminiReportProvider implements ReportProvider {
       user: buildLegalReportUserPrompt(input),
       responseJsonSchema: geminiStructuredReportJsonSchema,
     });
+    const firstParse = structuredLegalReportSchema.safeParse(
+      normalizeStructuredReportShape(output.value),
+    );
+    if (!firstParse.success) {
+      const repaired = await this.client.generateJson({
+        system: legalReportSystemPrompt,
+        user: buildLegalReportSchemaRepairPrompt(
+          input,
+          output.value,
+          firstParse.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        ),
+        responseJsonSchema: geminiStructuredReportJsonSchema,
+      });
+      return {
+        report: validateGeminiReportResponse(normalizeStructuredReportShape(repaired.value)),
+        usage: addUsage(output.usage, repaired.usage),
+      };
+    }
     return {
-      report: validateGeminiReportResponse(output.value),
+      report: firstParse.data,
       usage: output.usage,
     };
   }

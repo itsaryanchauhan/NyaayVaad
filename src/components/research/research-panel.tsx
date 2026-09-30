@@ -45,7 +45,6 @@ export function ResearchPanel({
   const [research, setResearch] = useState(initialResearch);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  useEffect(() => setResearch(initialResearch), [initialResearch]);
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}/research`, { cache: "no-store" });

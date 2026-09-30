@@ -40,8 +40,8 @@ export function CaseInspector({ activeTab, onTabChange, profile, status, researc
     </div>
     <div className="inspector-body" role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`}>
       {activeTab === "details" ? <CaseProfilePanel profile={profile} status={status} /> : null}
-      {activeTab === "research" ? <ResearchPanel caseId={caseId} caseStatus={status} initialResearch={research} onStatusChange={() => undefined} readOnly /> : null}
-      {activeTab === "report" ? <ReportPanel caseId={caseId} caseStatus={status} hasResearchEvidence={hasEvidence} initialReport={report} onStatusChange={() => undefined} readOnly /> : null}
+      {activeTab === "research" ? <ResearchPanel key={`${research?.job.updatedAt ?? "none"}-${research?.result?.completedAt ?? "none"}`} caseId={caseId} caseStatus={status} initialResearch={research} onStatusChange={() => undefined} readOnly /> : null}
+      {activeTab === "report" ? <ReportPanel key={`${report.job?.updatedAt ?? "none"}-${report.latestReport?.id ?? "none"}`} caseId={caseId} caseStatus={status} hasResearchEvidence={hasEvidence} initialReport={report} onStatusChange={() => undefined} readOnly /> : null}
     </div>
   </aside>;
 }

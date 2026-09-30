@@ -235,9 +235,9 @@ export function CaseWorkspace({
           onSubmit={send}
           attachments={(
             <AttachmentComposer
+              key={attachmentReset}
               caseId={caseId}
               disabled={pending}
-              resetToken={attachmentReset}
               onChange={setAttachments}
               onBusyChange={setAttachmentsBusy}
             />

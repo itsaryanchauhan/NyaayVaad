@@ -30,15 +30,15 @@ ALTER TABLE "CaseDocument" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "MessageCaseDocument" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "case_documents_follow_case_owner" ON "CaseDocument"
-USING (EXISTS (SELECT 1 FROM "Case" c WHERE c."id" = "CaseDocument"."caseId" AND c."userId" = auth.uid()::text))
-WITH CHECK (EXISTS (SELECT 1 FROM "Case" c WHERE c."id" = "CaseDocument"."caseId" AND c."userId" = auth.uid()::text));
+USING (EXISTS (SELECT 1 FROM "Case" c WHERE c."id" = "CaseDocument"."caseId" AND c."userId" = auth.uid()))
+WITH CHECK (EXISTS (SELECT 1 FROM "Case" c WHERE c."id" = "CaseDocument"."caseId" AND c."userId" = auth.uid()));
 
 CREATE POLICY "message_documents_follow_case_owner" ON "MessageCaseDocument"
 USING (EXISTS (
   SELECT 1 FROM "Message" m JOIN "Case" c ON c."id" = m."caseId"
-  WHERE m."id" = "MessageCaseDocument"."messageId" AND c."userId" = auth.uid()::text
+  WHERE m."id" = "MessageCaseDocument"."messageId" AND c."userId" = auth.uid()
 ))
 WITH CHECK (EXISTS (
   SELECT 1 FROM "Message" m JOIN "Case" c ON c."id" = m."caseId"
-  WHERE m."id" = "MessageCaseDocument"."messageId" AND c."userId" = auth.uid()::text
+  WHERE m."id" = "MessageCaseDocument"."messageId" AND c."userId" = auth.uid()
 ));
