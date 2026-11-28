@@ -1,5 +1,6 @@
 "use client";
 
+import { FileText, Paperclip, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 export interface UploadedAttachment {
@@ -88,18 +89,30 @@ export function AttachmentComposer({
         disabled={disabled || attachments.length + uploading.length >= 3}
         onClick={() => inputRef.current?.click()}
       >
-        Attach document
+        <Paperclip size={13} aria-hidden="true" />
+        <span>Attach document</span>
       </button>
       <div className="attachment-chips" aria-live="polite">
         {attachments.map((attachment) => (
           <span className="attachment-chip" key={attachment.id}>
-            {attachment.originalName}
-            <button type="button" onClick={() => remove(attachment.id)} aria-label={`Remove ${attachment.originalName}`}>×</button>
+            <FileText size={12} aria-hidden="true" />
+            <span>{attachment.originalName}</span>
+            <button type="button" onClick={() => remove(attachment.id)} aria-label={`Remove ${attachment.originalName}`}>
+              <X size={12} aria-hidden="true" />
+            </button>
           </span>
         ))}
-        {uploading.map((name) => <span className="attachment-chip is-loading" key={name}>{name} · Extracting…</span>)}
+        {uploading.map((name) => (
+          <span className="attachment-chip is-loading" key={name}>
+            {name} · Extracting…
+          </span>
+        ))}
       </div>
-      {error ? <p className="attachment-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="attachment-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

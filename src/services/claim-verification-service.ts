@@ -1,5 +1,8 @@
 import type { ClaimVerificationProvider } from "@/ai/interfaces/claim-verification-provider";
+import { AppError } from "@/domain/errors";
 import type {
+  ClaimVerificationInput,
+  ClaimVerificationOutput,
   ClaimVerificationStatus,
   PreparedReportEvidence,
   ProfileField,
@@ -36,6 +39,11 @@ export class ClaimVerificationService {
   async verify(input: VerificationRequest): Promise<ReportVerificationPass> {
     const evidenceById = new Map(input.evidence.map((item) => [item.evidenceId, item]));
     const results: VerifiedReportClaim[] = [];
+    const pending: ClaimVerificationInput[] = [];
+    const reportOutline = {
+      claims: input.report.claims.map(({ id, basis, text }) => ({ id, basis, text })),
+      sections: input.report.sections.map(({ key, blocks }) => ({ key, claimIds: blocks.flatMap(({ claimIds }) => claimIds) })),
+    };
 
     for (const claim of input.report.claims) {
       const claimEvidence = claim.evidenceIds.map((id) => evidenceById.get(id));
@@ -64,11 +72,37 @@ export class ClaimVerificationService {
         }
       }
 
-      const semantic = await this.provider.verify({
+      pending.push({
         claim,
+        reportOutline,
+        sectionKeys: input.report.sections
+          .filter((section) => section.blocks.some((block) => block.claimIds.includes(claim.id)))
+          .map(({ key }) => key),
         profileSources,
         evidence: claimEvidence.filter((item): item is PreparedReportEvidence => item !== undefined),
       });
+    }
+
+    let semanticResults: Array<ClaimVerificationOutput & { claimId: string }>;
+    if (pending.length === 0) {
+      semanticResults = [];
+    } else if (this.provider.verifyBatch) {
+      semanticResults = await this.provider.verifyBatch(pending);
+    } else {
+      semanticResults = [];
+      for (const request of pending) {
+        semanticResults.push({ ...await this.provider.verify(request), claimId: request.claim.id });
+      }
+    }
+    const requestedIds = new Set(pending.map(({ claim }) => claim.id));
+    if (semanticResults.length !== pending.length ||
+        new Set(semanticResults.map(({ claimId }) => claimId)).size !== pending.length ||
+        semanticResults.some(({ claimId }) => !requestedIds.has(claimId))) {
+      throw new AppError("PROVIDER_MALFORMED_RESPONSE", "The verifier did not return exactly one decision per requested claim.", 502, true);
+    }
+    const semanticById = new Map(semanticResults.map((result) => [result.claimId, result]));
+    for (const { claim } of pending) {
+      const semantic = semanticById.get(claim.id)!;
       const allowedIds = new Set(claim.evidenceIds);
       if (semantic.supportingEvidenceIds.some((id) => !allowedIds.has(id))) {
         results.push(rejected(claim.id, "INVALID_REFERENCE", "The verifier returned an evidence id outside the claim context."));
@@ -90,6 +124,8 @@ export class ClaimVerificationService {
       });
     }
 
+    const order = new Map(input.report.claims.map(({ id }, index) => [id, index]));
+    results.sort((left, right) => order.get(left.claimId)! - order.get(right.claimId)!);
     return {
       allSupported: results.length === input.report.claims.length && results.every(({ status }) => status === "SUPPORTED"),
       results,

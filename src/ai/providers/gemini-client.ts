@@ -5,6 +5,26 @@ import type { ProviderUsage } from "@/domain/report";
 
 const MAX_RESPONSE_CHARACTERS = 250_000;
 
+async function retryDelay(response: Response, fallback: number) {
+  const header = response.headers.get("Retry-After");
+  if (header) {
+    const seconds = Number(header);
+    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+    if (Number.isFinite(delay) && delay >= 0) return Math.min(delay, 60_000);
+  }
+  if (response.status === 429) {
+    try {
+      const payload = await response.json();
+      const details: unknown[] = Array.isArray(payload?.error?.details) ? payload.error.details : [];
+      for (const item of details) {
+        const parsed = z.object({ retryDelay: z.string().regex(/^\d+(?:\.\d+)?s$/) }).safeParse(item);
+        if (parsed.success) return Math.min(Number.parseFloat(parsed.data.retryDelay) * 1000, 60_000);
+      }
+    } catch { /* Use the bounded fallback when retry metadata is unavailable. */ }
+  }
+  return fallback;
+}
+
 const responseSchema = z
   .object({
     candidates: z
@@ -30,6 +50,8 @@ export interface GeminiProviderConfig {
   apiKey: string;
   model: string;
   timeoutMs: number;
+  thinkingLevel?: "LOW" | "MEDIUM" | "HIGH";
+  deadlineAt?: number;
   maxRetries?: number;
   fetch?: typeof fetch;
   sleep?: (milliseconds: number) => Promise<void>;
@@ -44,6 +66,23 @@ export class GeminiClient {
     this.sleeper = config.sleep ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
   }
 
+  private remainingTime() {
+    const remaining = this.config.deadlineAt === undefined
+      ? this.config.timeoutMs
+      : this.config.deadlineAt - Date.now();
+    if (remaining <= 0) {
+      throw new AppError("PROVIDER_TIMEOUT", "The report time budget was reached. Please retry later.", 503, true);
+    }
+    return Math.min(remaining, this.config.timeoutMs);
+  }
+
+  private async wait(milliseconds: number) {
+    if (this.config.deadlineAt !== undefined && Date.now() + milliseconds + 1000 >= this.config.deadlineAt) {
+      throw new AppError("PROVIDER_TIMEOUT", "The report time budget was reached. Please retry later.", 503, true);
+    }
+    await this.sleeper(milliseconds);
+  }
+
   async generateJson(input: {
     system: string;
     user: string;
@@ -51,6 +90,7 @@ export class GeminiClient {
   }): Promise<{ value: unknown; usage: ProviderUsage }> {
     const maxRetries = this.config.maxRetries ?? 1;
     for (let attempt = 0; ; attempt += 1) {
+      const timeoutMs = this.remainingTime();
       let response: Response;
       try {
         response = await this.fetcher(
@@ -66,17 +106,18 @@ export class GeminiClient {
               contents: [{ role: "user", parts: [{ text: input.user }] }],
               generationConfig: {
                 temperature: 0,
+                ...(this.config.thinkingLevel ? { thinkingConfig: { thinkingLevel: this.config.thinkingLevel } } : {}),
                 responseMimeType: "application/json",
                 responseJsonSchema: input.responseJsonSchema,
               },
             }),
-            signal: AbortSignal.timeout(this.config.timeoutMs),
+            signal: AbortSignal.timeout(timeoutMs),
           },
         );
       } catch (error) {
         const timedOut = error instanceof DOMException && error.name === "TimeoutError";
         if (!timedOut && attempt < maxRetries) {
-          await this.sleeper(250 * 2 ** attempt);
+          await this.wait(250 * 2 ** attempt);
           continue;
         }
         throw new AppError(
@@ -91,7 +132,7 @@ export class GeminiClient {
       }
 
       if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-        await this.sleeper(250 * 2 ** attempt);
+        await this.wait(await retryDelay(response, response.status === 429 ? 30_000 : 250 * 2 ** attempt));
         continue;
       }
       if (response.status === 429) {

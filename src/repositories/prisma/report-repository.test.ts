@@ -6,11 +6,12 @@ describe("PrismaReportRepository", () => {
   it("does not start a report for a zero-evidence research result", async () => {
     const create = vi.fn();
     const transactionClient = {
+      $queryRaw: vi.fn(async () => [{ id: "case-1" }]),
       case: {
         findFirst: vi.fn(async () => ({
           status: "RESEARCH_COMPLETE",
           reportJob: null,
-          researchResult: { id: "result-1", evidenceCount: 0 },
+          researchResults: [{ id: "result-1", evidenceCount: 0 }],
         })),
       },
       reportJob: { create },

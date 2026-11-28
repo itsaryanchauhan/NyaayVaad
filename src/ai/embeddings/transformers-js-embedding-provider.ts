@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
@@ -16,7 +19,11 @@ const BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passage
 
 async function defaultPipelineFactory(model: string): Promise<PipelineRunner> {
   const { pipeline } = await import("@huggingface/transformers");
-  const extractor = (await pipeline("feature-extraction", model)) as unknown as (
+  const extractor = (await pipeline("feature-extraction", model, {
+    ...(process.env.VERCEL === "1"
+      ? { cache_dir: join(tmpdir(), "nyaayvaad-models") }
+      : {}),
+  })) as unknown as (
     texts: string[],
     options: { pooling: "mean"; normalize: true },
   ) => Promise<{ tolist(): unknown }>;

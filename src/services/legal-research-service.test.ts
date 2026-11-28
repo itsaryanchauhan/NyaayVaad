@@ -192,7 +192,7 @@ function createFixture(options: {
   const vectors = {
     replaceChunks: vi.fn(async () => undefined),
     retrieveForCase: vi.fn(async () => [evidence]),
-    retrievePublicCorpus: vi.fn(async () => options.corpusEvidence ?? [evidence]),
+    retrievePublicCorpus: vi.fn(async (input: Parameters<VectorRepository["retrievePublicCorpus"]>[0]) => { void input; return options.corpusEvidence ?? [evidence]; }),
   } satisfies VectorRepository;
   const service = new LegalResearchService({
     jobs: jobService,
@@ -315,17 +315,29 @@ describe("LegalResearchService", () => {
     expect(fixture.recordQueries).toHaveBeenCalledOnce();
     expect(fixture.provider.search).not.toHaveBeenCalled();
     expect(fixture.provider.fetchDocument).not.toHaveBeenCalled();
-    expect(fixture.embeddings.embedQuery).toHaveBeenCalledOnce();
-    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledOnce();
+    expect(fixture.embeddings.embedQuery).toHaveBeenCalledTimes(plan.queries.length);
+    for (const query of plan.queries) {
+      expect(fixture.embeddings.embedQuery).toHaveBeenCalledWith(expect.stringContaining(query.query));
+    }
+    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledTimes(plan.queries.length * 2);
     expect(fixture.legalDocuments.linkCorpusSelection).toHaveBeenCalledWith({
       claim,
-      evidence: [firstDocumentChunks[0], firstDocumentChunks[1], otherDocument],
+      evidence: [firstDocumentChunks[0], otherDocument, firstDocumentChunks[1]],
     });
     expect(fixture.complete).toHaveBeenCalledWith(expect.objectContaining({
       candidateDocumentCount: 2,
       selectedDocumentCount: 2,
-      evidence: [firstDocumentChunks[0], firstDocumentChunks[1], otherDocument],
+      evidence: [firstDocumentChunks[0], otherDocument, firstDocumentChunks[1]],
     }));
+  });
+
+  it("reserves relevant statutory text while excluding remote statutory matches", async () => {
+    const fixture = createFixture({ sourceMode: "preloaded_corpus" });
+    const statute = { ...fixture.evidence, chunkId: "statute", documentId: "statute-doc", court: null, title: "Section 106 in The Transfer Of Property Act, 1882", semanticScore: fixture.evidence.semanticScore - .03 };
+    const remote = { ...statute, chunkId: "remote", documentId: "remote-doc", semanticScore: .1 };
+    fixture.vectors.retrievePublicCorpus.mockImplementation(async ({ kind }) => kind === "STATUTE" ? [statute, remote] : [fixture.evidence]);
+    await fixture.service.runJob(claim.job.id);
+    expect(fixture.complete).toHaveBeenCalledWith(expect.objectContaining({ evidence: [fixture.evidence, statute] }));
   });
 
   it("completes corpus research with no evidence when the eligible corpus is empty", async () => {
@@ -347,7 +359,7 @@ describe("LegalResearchService", () => {
     const fixture = createFixture({ sourceMode: "preloaded_corpus", loseLeaseAtCall: 3 });
 
     await expect(fixture.service.runJob(claim.job.id)).resolves.toEqual({ outcome: "LEASE_LOST" });
-    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledOnce();
+    expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledTimes(2);
     expect(fixture.legalDocuments.linkCorpusSelection).not.toHaveBeenCalled();
     expect(fixture.complete).not.toHaveBeenCalled();
   });

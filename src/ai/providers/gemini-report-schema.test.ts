@@ -12,7 +12,7 @@ function keys(value: unknown): string[] {
 describe("Gemini report response schema", () => {
   it("keeps only structural fields and small enums for Gemini compatibility", () => {
     expect(geminiStructuredReportJsonSchema.type).toBe("object");
-    expect(geminiStructuredReportJsonSchema.required).toEqual(["title", "claims", "sections", "limitations"]);
+    expect(geminiStructuredReportJsonSchema.required).toEqual(["title", "sections", "limitations", "researchPlan"]);
     expect(keys(geminiStructuredReportJsonSchema).filter((key) => forbidden.has(key))).toEqual([]);
   });
 });

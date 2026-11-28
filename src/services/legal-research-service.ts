@@ -5,6 +5,7 @@ import { chunkLegalDocument } from "@/legal/documents/chunk-document";
 import { normalizeLegalHtml } from "@/legal/documents/normalize-document";
 import type { LegalSearchProvider } from "@/legal/interfaces/legal-search-provider";
 import { mapWithConcurrency } from "@/lib/async/map-with-concurrency";
+import { selectCorpusEvidence } from "@/legal/research/select-corpus-evidence";
 import {
   researchLogger,
   type ResearchLogger,
@@ -143,30 +144,27 @@ export class LegalResearchService {
       this.dependencies.config.retrievalTopK,
       this.dependencies.config.retrievalTopK * 4,
     ));
-    const pool = await this.dependencies.vectors.retrievePublicCorpus({
-      queryEmbedding: await this.dependencies.embeddings.embedQuery(retrievalText(claim, plan)),
-      topK: poolLimit,
+    const pools: RetrievedEvidence[][] = [];
+    for (const { query } of plan.queries) {
+      const queryEmbedding = await this.dependencies.embeddings.embedQuery(query);
+      const general = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: poolLimit });
+      pools.push(general);
+      // Search primary statutory text separately: short provisions otherwise lose
+      // against factually similar judgment introductions in the shared vector pool.
+      const statutory = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: 3, kind: "STATUTE" });
+      pools.push(statutory.filter(item => item.semanticScore >= (general[0]?.semanticScore ?? item.semanticScore) - .15));
+      await this.requireLease(claim, "RETRIEVAL");
+    }
+    const evidence = selectCorpusEvidence(pools, {
+      topK: this.dependencies.config.retrievalTopK,
+      documentLimit: this.dependencies.config.selectedDocumentLimit,
+      coverageWindow: this.dependencies.config.resultsPerQuery,
     });
-    await this.requireLease(claim, "RETRIEVAL");
-
-    const perDocument = new Map<string, number>();
-    const evidence = [...pool]
-      .sort((left, right) =>
-        right.semanticScore - left.semanticScore ||
-        left.documentId.localeCompare(right.documentId) ||
-        left.chunkId.localeCompare(right.chunkId))
-      .filter((item) => {
-        const count = perDocument.get(item.documentId) ?? 0;
-        if (count >= 2) return false;
-        perDocument.set(item.documentId, count + 1);
-        return true;
-      })
-      .slice(0, this.dependencies.config.retrievalTopK);
     const selectedDocumentCount = await this.dependencies.legalDocuments.linkCorpusSelection({
       claim,
       evidence,
     });
-    const candidateDocumentCount = new Set(pool.map(({ documentId }) => documentId)).size;
+    const candidateDocumentCount = new Set(pools.flat().map(({ documentId }) => documentId)).size;
     return { candidateDocumentCount, selectedDocumentCount, evidence };
   }
 

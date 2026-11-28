@@ -19,14 +19,25 @@ const profile: CaseProfileState = {
 const validPlan = {
   queries: [
     { query: "wrongful termination Delhi labour law", purpose: "Issue and jurisdiction" },
-    { query: "Industrial Disputes Act dismissal compensation", purpose: "Applicable statute" },
+    { query: "dismissal compensation remedies", purpose: "Remedies" },
     { query: "termination without notice unpaid salary", purpose: "Factual pattern" },
   ],
   keywords: ["wrongful termination", "unpaid salary"],
-  statutes: ["Industrial Disputes Act, 1947"],
+  statutes: [],
 };
 
 describe("ResearchQueryService", () => {
+  it("repairs unsupported code acronyms instead of searching with invented law labels", async () => {
+    let calls = 0;
+    const clean = { ...validPlan, statutes: [], queries: validPlan.queries.map((q, i) => i === 1 ? { query: "dismissal compensation remedies", purpose: "Remedies" } : q) };
+    const provider: StructuredProvider = { generateStructured: async <T,>() => {
+      calls++;
+      return (calls === 1 ? { ...clean, queries: [{ query: "CPC untraced report investigation", purpose: "Procedure" }, ...clean.queries.slice(1)] } : clean) as T;
+    } };
+    const result = await new ResearchQueryService(provider).generate(profile, null);
+    expect(calls).toBe(2);
+    expect(result).toEqual(clean);
+  });
   it("keeps case content out of system instructions and validates a structured plan", async () => {
     let captured: StructuredInput<unknown> | undefined;
     const provider: StructuredProvider = {

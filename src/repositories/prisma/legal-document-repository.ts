@@ -8,6 +8,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { AppError } from "@/domain/errors";
 import { mergeCanonicalMetadata } from "@/legal/documents/canonical-document";
 import { getPrisma } from "@/lib/db/prisma";
+import { lockOwnedCase } from "@/repositories/prisma/case-lock";
 import type {
   LegalDocumentRecord,
   LegalDocumentRepository,
@@ -66,11 +67,16 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
     input: Parameters<LegalDocumentRepository["upsertSearchHit"]>[0],
   ): Promise<LegalDocumentRecord> {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, input.userId, input.caseId)) {
+        throw new Error("RESEARCH_QUERY_NOT_OWNED");
+      }
       const query = await transaction.researchQuery.findFirst({
         where: {
           id: input.researchQueryId,
           researchAttempt: {
+            status: "RUNNING",
             researchJob: {
+              status: "RUNNING",
               id: input.researchJobId,
               caseId: input.caseId,
               userId: input.userId,
@@ -195,7 +201,7 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
         },
       });
       return document;
-    });
+    }, { timeout: 30_000 });
   }
 
   async selectCandidates(
@@ -205,10 +211,15 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
       throw new Error("INVALID_CANDIDATE_LIMIT");
     }
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, input.userId, input.caseId)) {
+        throw new Error("RESEARCH_ATTEMPT_NOT_OWNED");
+      }
       const ownedAttempt = await transaction.researchAttempt.findFirst({
         where: {
           id: input.researchAttemptId,
+          status: "RUNNING",
           researchJob: {
+            status: "RUNNING",
             id: input.researchJobId,
             caseId: input.caseId,
             userId: input.userId,
@@ -258,13 +269,16 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
         });
       }
       return candidates.map(({ document }) => document);
-    });
+    }, { timeout: 30_000 });
   }
 
   async linkCorpusSelection(
     input: Parameters<LegalDocumentRepository["linkCorpusSelection"]>[0],
   ): Promise<number> {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, input.claim.job.userId, input.claim.job.caseId)) {
+        throw new AppError("RESEARCH_LEASE_LOST", "The research lease was lost.", 409, true);
+      }
       const liveClaim = await transaction.researchJob.findFirst({
         where: {
           id: input.claim.job.id,
@@ -343,7 +357,7 @@ export class PrismaLegalDocumentRepository implements LegalDocumentRepository {
         });
       }
       return documentIds.length;
-    });
+    }, { timeout: 30_000 });
   }
 
   async markIngestionFailed(documentId: string) {

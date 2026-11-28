@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReportQualityIssue } from "@/domain/report-quality";
 import type { CaseProfileState } from "@/domain/case-profile";
 import { hashIntakeProfile } from "@/domain/intake-review";
 
@@ -218,6 +219,7 @@ export interface ReportGenerationInput {
   repair?: {
     rejectedClaims: Array<{ id: string; status: ClaimVerificationStatus; reason: string }>;
     originalReport: StructuredLegalReport;
+    qualityIssues?: ReportQualityIssue[];
   };
 }
 
@@ -231,7 +233,14 @@ export interface ReportGenerationOutput {
   usage: ProviderUsage;
 }
 
+export interface ReportVerificationOutline {
+  claims: Array<Pick<GeneratedReportClaim, "id" | "basis" | "text">>;
+  sections: Array<{ key: z.infer<typeof reportSectionKeySchema>; claimIds: string[] }>;
+}
+
 export interface ClaimVerificationInput {
+  reportOutline?: ReportVerificationOutline;
+  sectionKeys?: Array<z.infer<typeof reportSectionKeySchema>>;
   claim: GeneratedReportClaim;
   profileSources: Array<{ field: ProfileField; value: string }>;
   evidence: PreparedReportEvidence[];

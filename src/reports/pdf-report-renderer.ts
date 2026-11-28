@@ -21,6 +21,12 @@ const devanagariBold = join(fontDirectory, "noto-sans-devanagari-devanagari-700-
 
 type TextOptions = PDFKit.Mixins.TextOptions;
 
+function keepHeadingWithContent(document: PDFKit.PDFDocument, minimumHeight = 72) {
+  if (document.y + minimumHeight > document.page.height - document.page.margins.bottom) {
+    document.addPage();
+  }
+}
+
 function unicodeRuns(value: string) {
   return value.match(/[\p{Script=Devanagari}\p{M}]+|[^\p{Script=Devanagari}\p{M}]+/gu) ?? [value];
 }
@@ -47,7 +53,7 @@ export class PdfKitReportRenderer implements ReportRenderer {
   async renderPdf(report: LegalReportView): Promise<Uint8Array> {
     const document = new PDFDocument({
       size: "A4",
-      margins: { top: 54, right: 54, bottom: 54, left: 54 },
+      margins: { top: 54, right: 54, bottom: 90, left: 54 },
       bufferPages: true,
       info: {
         Title: report.title,
@@ -79,6 +85,7 @@ export class PdfKitReportRenderer implements ReportRenderer {
     );
 
     for (const section of report.sections) {
+      keepHeadingWithContent(document);
       document.fillColor("#1f3a5f").fontSize(14);
       writeUnicodeText(document, section.heading, { paragraphGap: 6 }, true);
       for (const block of section.blocks) {
@@ -98,9 +105,16 @@ export class PdfKitReportRenderer implements ReportRenderer {
     }
 
     if (citations.sources.length > 0) {
+      keepHeadingWithContent(document, 90);
       document.fillColor("#1f3a5f").fontSize(14);
       writeUnicodeText(document, "Sources", { paragraphGap: 6 }, true);
       for (const source of citations.sources) {
+        // Keep the source label and its URL together across page boundaries.
+        document.font("NotoLatin").fontSize(9.5);
+        const labelHeight = document.heightOfString(`[${source.number}] ${source.display}`, { width: 487 });
+        document.fontSize(8.5);
+        const linkHeight = document.heightOfString(source.sourceUrl, { width: 475 });
+        keepHeadingWithContent(document, labelHeight + linkHeight + 14);
         document.fillColor("#202936").fontSize(9.5);
         writeUnicodeText(document, `[${source.number}] ${source.display}`, { paragraphGap: 3 });
         document.fillColor("#526071").fontSize(8.5);
@@ -116,11 +130,14 @@ export class PdfKitReportRenderer implements ReportRenderer {
     for (let index = range.start; index < range.start + range.count; index += 1) {
       document.switchToPage(index);
       document.fillColor("#7a8491").fontSize(8).font("NotoLatin");
-      document.text(`NyaayVaad | Page ${index + 1} of ${range.count}`, 54, 775, {
+      const bodyBottomMargin = document.page.margins.bottom;
+      document.page.margins.bottom = 0;
+      document.text(`NyaayVaad | Page ${index + 1} of ${range.count}`, 54, document.page.height - 40, {
         width: 487,
         align: "center",
         lineBreak: false,
       });
+      document.page.margins.bottom = bodyBottomMargin;
     }
     document.end();
     return finished;

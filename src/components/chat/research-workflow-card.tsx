@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ResearchViewClient } from "@/components/research/research-panel";
 import type { CaseStatusValue } from "@/repositories/contracts";
@@ -14,12 +14,18 @@ export function ResearchWorkflowCard({ caseId, caseStatus, initialResearch, onCh
   onInspect(): void;
 }) {
   const [view, setView] = useState(initialResearch ?? null);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/cases/${caseId}/research`, { cache: "no-store" });
     const body = await response.json() as { data?: ResearchViewClient | null; error?: { message?: string } };
     if (!response.ok) throw new Error(body.error?.message ?? "Research status could not be loaded.");
+    if (!active.current) return;
     const next = body.data ?? null;
     setView(next); onChange(next);
     if (next?.job.status === "RUNNING") onStatusChange("RESEARCHING");

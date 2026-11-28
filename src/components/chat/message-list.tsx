@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, FileText, Scale } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { MessageContent } from "@/components/chat/message-content";
@@ -36,6 +37,9 @@ export function MessageList({
   if (messages.length === 0) {
     return (
       <div className="empty-chat">
+        <div className="empty-chat-badge" aria-hidden="true">
+          <Scale size={22} />
+        </div>
         <p>Start with what happened.</p>
         <span>Share the situation in your own words. NyaayVaad will help organise the important details.</span>
       </div>
@@ -63,7 +67,10 @@ export function MessageList({
           {message.attachments?.length ? (
             <div className="message-attachments">
               {message.attachments.map((attachment) => (
-                <span className="attachment-chip" key={attachment.id}>{attachment.originalName}</span>
+                <span className="attachment-chip" key={attachment.id}>
+                  <FileText size={12} aria-hidden="true" />
+                  <span>{attachment.originalName}</span>
+                </span>
               ))}
             </div>
           ) : null}
@@ -72,13 +79,17 @@ export function MessageList({
       {assistantPending ? (
         <article className="message assistant assistant-pending" role="status" aria-label="Assistant is responding">
           <p className="message-author">NyaayVaad</p>
-          <span>NyaayVaad is reviewing your message</span><span className="thinking-dots" aria-hidden="true">…</span>
+          <span>NyaayVaad is reviewing your message</span>
+          <span className="thinking-dots" aria-hidden="true">…</span>
         </article>
       ) : null}
       {workflow}
       {intakeReady ? (
         <aside className="intake-ready-message" role="status" aria-label="Intake complete">
-          <strong>Intake complete</strong>
+          <strong>
+            <CheckCircle2 size={15} aria-hidden="true" />
+            <span>Intake complete</span>
+          </strong>
           <span>Enough information has been collected to begin legal research.</span>
         </aside>
       ) : null}

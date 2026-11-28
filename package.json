@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build --webpack",
+    "build": "prisma generate && next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
@@ -27,14 +27,17 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "^2.57.4",
     "cheerio": "^1.2.0",
+    "lucide-react": "^1.83.0",
     "mammoth": "^1.13.0",
     "next": "16.3.5",
+    "pdf-parse": "^2.4.5",
     "pdfkit": "^0.20.2",
     "pg": "^8.16.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "three": "^0.187.0",
     "zod": "^4.1.11"
   },
   "devDependencies": {
@@ -46,10 +49,10 @@
     "@types/pg": "^8.15.5",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
+    "@types/three": "^0.187.0",
     "eslint": "^9.37.0",
     "eslint-config-next": "16.3.5",
     "jsdom": "^27.0.0",
-    "pdf-parse": "^2.4.5",
     "prisma": "7.10.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",

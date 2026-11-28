@@ -40,7 +40,8 @@ export function ReportPanel({
   onStatusChange,
   readOnly = false,
 }: ReportPanelProps) {
-  const [view, setView] = useState(initialReport);
+  const [localView, setView] = useState(initialReport);
+  const view = readOnly ? initialReport : localView;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [expiredLease, setExpiredLease] = useState<string | null>(null);
@@ -57,10 +58,10 @@ export function ReportPanel({
   }, [caseId, onStatusChange]);
 
   useEffect(() => {
-    if (view.job?.status !== "PENDING" && view.job?.status !== "RUNNING") return;
+    if (readOnly || (view.job?.status !== "PENDING" && view.job?.status !== "RUNNING")) return;
     const timer = window.setInterval(() => void refresh().catch(() => undefined), 3_000);
     return () => window.clearInterval(timer);
-  }, [refresh, view.job?.status]);
+  }, [readOnly, refresh, view.job?.status]);
 
   useEffect(() => {
     const lease = view.job?.status === "RUNNING" ? view.job.leaseExpiresAt : null;
@@ -105,13 +106,24 @@ export function ReportPanel({
       <h2>{view.latestReport ? `Verified report v${view.latestReport.version}` : "Citation-grounded report"}</h2>
       {ready ? <p>Your persisted research evidence is ready for report generation.</p> : null}
       {missingEvidence ? <p>Report generation requires at least one persisted evidence passage. Retry research after loading the public corpus.</p> : null}
-      {queued ? <p>The report is queued. Resume it if the original trigger was interrupted.</p> : null}
-      {staleRunning ? <p>The report worker stopped responding. Resume the persisted job safely.</p> : null}
-      {job?.status === "RUNNING" && !staleRunning ? (
-        <p>{humanReportStage(job.stage)}</p>
-      ) : null}
-      {job?.status === "FAILED" ? (
-        <p className="report-failure">{job.errorMessage ?? "Report generation stopped before completion."}</p>
+      {job ? (
+        <div className={`report-job-status report-job-${job.status.toLowerCase()}`}>
+          <div role="status" aria-live="polite">
+            <strong>{job.status === "RUNNING" ? "Generating report" : job.status === "PENDING" ? "Report queued" : job.status === "FAILED" ? "Report needs attention" : "Report ready"}</strong>
+            <p>{queued ? "The report is queued. Resume it if the original trigger was interrupted."
+              : staleRunning ? "The report worker stopped responding. Resume the persisted job safely."
+              : job.status === "FAILED" ? job.errorMessage ?? "Report generation stopped before completion."
+              : humanReportStage(job.stage)}</p>
+          </div>
+          <ol className="report-progress" aria-label="Report progress">
+            {[
+              { id: "EVIDENCE_PREPARATION", label: "Prepare evidence" },
+              { id: "GENERATION", label: "Draft report" },
+              { id: "VERIFICATION", label: "Check sources" },
+              { id: "COMPLETED", label: "Ready" },
+            ].map((step) => <li key={step.id} aria-current={(job.stage === "REPAIR" ? "VERIFICATION" : job.stage) === step.id ? "step" : undefined}>{step.label}</li>)}
+          </ol>
+        </div>
       ) : null}
       {view.latestReport ? (
         <div className="report-actions">

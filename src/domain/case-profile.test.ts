@@ -46,6 +46,35 @@ describe("caseProfileExtractionSchema", () => {
 });
 
 describe("mergeCaseProfile", () => {
+  it("does not increase readiness using details rejected by the merge", () => {
+    const merged = mergeCaseProfile(
+      { ...existing, factsConfidence: 1, completenessScore: 0.3 },
+      {
+        issue: { value: null, confidence: 0 },
+        jurisdiction: { value: null, confidence: 0 },
+        facts: { value: "A different, detailed account not accepted by the merge.", confidence: 0.7 },
+        desiredOutcome: { value: null, confidence: 0 },
+        completeness: 0.95,
+      }, 0.55,
+    );
+    expect(merged.facts).toBe(existing.facts);
+    expect(merged.completenessScore).toBeLessThanOrEqual(0.3);
+  });
+  it("does not treat clearly extracted but sparse facts as a research-ready intake", () => {
+    const merged = mergeCaseProfile(
+      { ...existing, issue: null, jurisdiction: null, facts: null, desiredOutcome: null },
+      {
+        issue: { value: "Company refusing to pay", confidence: 1 },
+        jurisdiction: { value: "Delhi", confidence: 1 },
+        facts: { value: "I got a job but the company refuses to pay me.", confidence: 1 },
+        desiredOutcome: { value: "Payment for work done", confidence: 1 },
+        completeness: 0.3,
+      },
+      0.55,
+    );
+    expect(merged.completenessScore).toBe(0.3);
+  });
+
   it("does not erase existing values when extraction omits them", () => {
     const merged = mergeCaseProfile(
       existing,

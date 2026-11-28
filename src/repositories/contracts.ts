@@ -357,6 +357,7 @@ export interface VectorRepository {
   retrievePublicCorpus(input: {
     queryEmbedding: number[];
     topK: number;
+    kind?: "STATUTE";
   }): Promise<RetrievedEvidence[]>;
 }
 
@@ -585,6 +586,7 @@ export interface CaseRepository {
     caseId: string,
     profile: CaseProfileState & Partial<Pick<CaseProfileRecord, "confirmedAt" | "confirmedHash">>,
     status: CaseStatusValue,
+    expectedProfileHash?: string,
   ): Promise<CaseProfileRecord>;
   getSummaryOwned(userId: string, caseId: string): Promise<ConversationSummaryRecord | null>;
   getMessagesAfterOwned(

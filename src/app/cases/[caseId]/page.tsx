@@ -1,3 +1,4 @@
+import { ArrowLeft, Lock } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -35,8 +36,17 @@ export default async function CasePage({ params }: { params: Promise<{ caseId: s
     <AppShell name={profileRecord.name}>
       <main className="case-page">
         <div className="case-titlebar">
-          <div><Link href="/dashboard">Back to cases</Link><h1>{caseRecord.title}</h1></div>
-          <span className="privacy-note">Private to your account</span>
+          <div>
+            <Link className="case-back-link" href="/dashboard">
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Back to cases</span>
+            </Link>
+            <h1>{caseRecord.title}</h1>
+          </div>
+          <span className="privacy-note">
+            <Lock size={12} aria-hidden="true" />
+            <span>Private to your account</span>
+          </span>
         </div>
         <CaseWorkspace
           caseId={caseId}

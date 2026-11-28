@@ -3,6 +3,7 @@ import { buildIntakeContext, intakeSystemPrompt } from "@/ai/prompts/intake";
 import { AppError, toSafeError, type SafeError } from "@/domain/errors";
 import { ChatDeliveryError, type SendMessageInput } from "@/domain/messages";
 import { hashIntakeProfile, isProfileConfirmed, isReadyForReview } from "@/domain/intake-review";
+import { profileMaintainedStatus } from "@/domain/research";
 import type {
   CaseDocumentRepository,
   CaseProfileRecord,
@@ -153,6 +154,7 @@ export class ChatService {
             user: userMessage.content,
             documents: documentContext,
           });
+          status = profileMaintainedStatus(status, isReadyForReview(profile, this.readyThreshold), isProfileConfirmed(profile), hashIntakeProfile(ownedCase.profile) !== hashIntakeProfile(profile));
         }
       } catch {
         warnings.push("CASE_PROFILE_UPDATE_FAILED");
@@ -164,11 +166,11 @@ export class ChatService {
       const context = await this.memory.loadContext(userId, ownedCase.id);
       const assistant = await this.chatProvider.generate({
         system: intakeSystemPrompt,
-        maxOutputTokens: 300,
+        maxOutputTokens: 600,
         messages: [
           {
             role: "user",
-            content: buildIntakeContext(profile, context.summary, status),
+            content: buildIntakeContext(profile, context.summary, status, isReadyForReview(profile, this.readyThreshold)),
           },
           ...context.recentMessages.map((message) => ({
             role: message.role === "USER" ? ("user" as const) : ("assistant" as const),
@@ -202,7 +204,9 @@ export class ChatService {
       assistantMessage: savedReply.message,
       profile,
       profileHash: hashIntakeProfile(profile),
-      status: status === "READY_FOR_RESEARCH" ? status : (refreshedCase?.status ?? status),
+      status: refreshedCase && refreshedCase.status !== "INTAKE" && refreshedCase.status !== "READY_FOR_RESEARCH"
+        ? refreshedCase.status
+        : status,
       warnings,
     };
   }

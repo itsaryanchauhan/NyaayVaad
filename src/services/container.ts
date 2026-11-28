@@ -112,15 +112,20 @@ export function createServices() {
     },
   });
   const reportRepository = new PrismaReportRepository();
+  const reportDeadlineAt = Date.now() + 270_000;
   const reportProvider = new GeminiReportProvider({
     apiKey: environment.GEMINI_API_KEY,
     model: environment.REPORT_MODEL,
+    ...(/^gemini-3\./.test(environment.REPORT_MODEL) ? { thinkingLevel: "MEDIUM" as const } : {}),
     timeoutMs: environment.REPORT_TIMEOUT_MS,
+    deadlineAt: reportDeadlineAt,
   });
   const verificationProvider = new GeminiClaimVerificationProvider({
     apiKey: environment.GEMINI_API_KEY,
     model: environment.REPORT_VERIFICATION_MODEL,
+    ...(/^gemini-3\./.test(environment.REPORT_VERIFICATION_MODEL) ? { thinkingLevel: "HIGH" as const } : {}),
     timeoutMs: environment.REPORT_TIMEOUT_MS,
+    deadlineAt: reportDeadlineAt,
   });
   const reportJobService = new ReportJobService(
     reportRepository,

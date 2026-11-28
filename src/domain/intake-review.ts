@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { CaseProfileState } from "@/domain/case-profile";
 import { z } from "zod";
 
+export { isReadyForReview } from "@/domain/intake-readiness";
+
 export const confirmCaseProfileSchema = z.object({
   profileHash: z.string().regex(/^[a-f0-9]{64}$/),
   clientRequestId: z.uuid(),
@@ -27,13 +29,6 @@ export function hashIntakeProfile(profile: ConfirmableProfile): string {
     facts: profile.facts,
     desiredOutcome: profile.desiredOutcome,
   })).digest("hex");
-}
-
-export function isReadyForReview(
-  profile: Pick<CaseProfileState, "completenessScore">,
-  threshold: number,
-): boolean {
-  return profile.completenessScore >= threshold;
 }
 
 export function isProfileConfirmed(profile: ProfileConfirmationState): boolean {

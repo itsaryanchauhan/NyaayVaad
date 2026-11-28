@@ -46,6 +46,7 @@ function harness(options: {
   profileFails?: boolean;
   summaryFails?: boolean;
   initialProfile?: CaseProfileRecord;
+  initialStatus?: CaseWithProfile["status"];
   updatedProfile?: CaseProfileRecord;
   reviewDecision?: "CONFIRM" | "CORRECT" | "UNCLEAR";
 } = {}) {
@@ -58,7 +59,7 @@ function harness(options: {
   const repository = {
     findOwnedById: async (seenUserId: string, seenCaseId: string) =>
       seenUserId === userId && seenCaseId === caseId
-        ? { ...ownedCase, profile: options.initialProfile ?? emptyProfile }
+        ? { ...ownedCase, status: options.initialStatus ?? ownedCase.status, profile: options.initialProfile ?? emptyProfile }
         : null,
     saveUserMessageOwned: async (
       seenUserId: string,
@@ -171,6 +172,18 @@ function harness(options: {
 }
 
 describe("ChatService", () => {
+  it("removes stale ready status from the AI context after intake is reassessed", async () => {
+    const fixture = harness({
+      initialStatus: "READY_FOR_RESEARCH",
+      initialProfile: { ...emptyProfile, completenessScore: .9 },
+      updatedProfile: { ...emptyProfile, completenessScore: .3 },
+    });
+    const result = await fixture.service.sendMessage(userId, caseId, { content: "Actually I do not know those details.", clientRequestId: requestId });
+    const context = fixture.generate.mock.calls[0]?.[0]?.messages[0]?.content;
+    expect(context).toContain("Workflow state (application-controlled data):\nINTAKE");
+    expect(context).not.toContain("READY_FOR_RESEARCH");
+    expect(result.status).toBe("INTAKE");
+  });
   it("confirms a reviewed complete profile through the persisted typed reply", async () => {
     const completeProfile: CaseProfileRecord = {
       ...emptyProfile,
@@ -210,7 +223,7 @@ describe("ChatService", () => {
     expect(result.assistantMessage.inReplyToMessageId).toBe(result.userMessage.id);
     expect(fixture.messages.map(({ role }) => role)).toEqual(["USER", "ASSISTANT"]);
     expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({
-      maxOutputTokens: 300,
+      maxOutputTokens: 600,
       system: expect.stringContaining("two to four short sentences"),
     }));
     expect(fixture.generate).toHaveBeenCalledWith(expect.objectContaining({

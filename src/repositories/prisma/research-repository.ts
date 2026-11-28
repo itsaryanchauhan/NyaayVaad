@@ -15,6 +15,8 @@ import type {
   StartResearchResult,
   ResearchView,
 } from "@/repositories/contracts";
+import { hashIntakeProfile, isProfileConfirmed, isReadyForReview } from "@/domain/intake-review";
+import { lockOwnedCase } from "./case-lock";
 import type { ResearchPlan } from "@/domain/research";
 
 function isUniqueConstraintError(error: unknown) {
@@ -24,38 +26,31 @@ function isUniqueConstraintError(error: unknown) {
 export class PrismaResearchRepository implements ResearchRepository {
   constructor(private readonly prisma: PrismaClient = getPrisma()) {}
 
-  async startOwned(
-    userId: string,
-    caseId: string,
-    readinessThreshold: number,
-  ): Promise<StartResearchResult> {
+  async startOwned(userId: string, caseId: string, readinessThreshold: number): Promise<StartResearchResult> {
     try {
       return await this.prisma.$transaction(async (transaction) => {
-        const ownedCase = await transaction.case.findFirst({
+        if (!await lockOwnedCase(transaction, userId, caseId)) return { outcome: "NOT_FOUND" as const };
+        const owned = await transaction.case.findFirst({
           where: { id: caseId, userId },
-          include: { profile: true, researchJob: true },
+          include: { profile: true, researchJob: true, researchResults: { where: { isCurrent: true }, take: 1 } },
         });
-        if (!ownedCase) return { outcome: "NOT_FOUND" };
-        if (ownedCase.researchJob) {
-          return { outcome: "EXISTING", job: ownedCase.researchJob };
-        }
-        if (
-          ownedCase.status !== CaseStatus.READY_FOR_RESEARCH ||
-          !ownedCase.profile ||
-          ownedCase.profile.completenessScore < readinessThreshold
-        ) {
-          return { outcome: "NOT_READY" };
-        }
-        const created = await transaction.researchJob.create({
-          data: { caseId, userId },
-        });
-        return { outcome: "STARTED", job: created };
-      });
+        if (!owned) return { outcome: "NOT_FOUND" as const };
+        if (!owned.profile || !isReadyForReview(owned.profile, readinessThreshold) || !isProfileConfirmed(owned.profile)) return { outcome: "NOT_READY" as const };
+        const existing = owned.researchJob;
+        if (existing && (existing.status === "RUNNING" || existing.status === "PENDING") &&
+            (owned.status === "READY_FOR_RESEARCH" || owned.status === "RESEARCHING")) return { outcome: "EXISTING" as const, job: existing };
+        const current = owned.researchResults[0];
+        if (existing && current?.caseProfileHash === hashIntakeProfile(owned.profile)) return { outcome: "EXISTING" as const, job: existing };
+        if (owned.status !== CaseStatus.READY_FOR_RESEARCH) return { outcome: "NOT_READY" as const };
+        const job = existing ? await transaction.researchJob.update({
+          where: { id: existing.id }, data: { status: "PENDING", stage: "QUEUED", leaseToken: null, leaseExpiresAt: null,
+            startedAt: null, completedAt: null, errorCategory: null, errorMessage: null },
+        }) : await transaction.researchJob.create({ data: { caseId, userId } });
+        return { outcome: "STARTED" as const, job };
+      }, { timeout: 30_000 });
     } catch (error) {
       if (!isUniqueConstraintError(error)) throw error;
-      const existing = await this.prisma.researchJob.findFirst({
-        where: { caseId, userId },
-      });
+      const existing = await this.prisma.researchJob.findFirst({ where: { caseId, userId } });
       if (!existing) throw error;
       return { outcome: "EXISTING", job: existing };
     }
@@ -72,6 +67,8 @@ export class PrismaResearchRepository implements ResearchRepository {
     leaseExpiresAt: Date,
   ): Promise<ResearchClaim | null> {
     return this.prisma.$transaction(async (transaction) => {
+      const seed = await transaction.researchJob.findFirst({ where: { id: jobId, status: "PENDING" }, select: { caseId: true, userId: true } });
+      if (!seed || !await lockOwnedCase(transaction, seed.userId, seed.caseId)) return null;
       const pending = await transaction.researchJob.findFirst({
         where: { id: jobId, status: ResearchJobStatus.PENDING },
         select: {
@@ -81,7 +78,7 @@ export class PrismaResearchRepository implements ResearchRepository {
           case: { select: { profile: true, summary: true } },
         },
       });
-      if (!pending?.case.profile) return null;
+      if (!pending?.case.profile || !isProfileConfirmed(pending.case.profile)) return null;
 
       const jobUpdate = await transaction.researchJob.updateMany({
         where: { id: jobId, status: ResearchJobStatus.PENDING },
@@ -129,7 +126,7 @@ export class PrismaResearchRepository implements ResearchRepository {
         caseProfile: pending.case.profile,
         conversationSummary: pending.case.summary?.summary ?? null,
       };
-    });
+    }, { timeout: 30_000 });
   }
 
   async renewLease(
@@ -158,7 +155,7 @@ export class PrismaResearchRepository implements ResearchRepository {
         data: { stage: ResearchStage[stage] },
       });
       return true;
-    });
+    }, { timeout: 30_000 });
     return result;
   }
 
@@ -169,6 +166,9 @@ export class PrismaResearchRepository implements ResearchRepository {
     resetAt: Date,
   ): Promise<ResetResearchResult> {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, userId, caseId)) return { outcome: "NOT_FOUND" as const };
+      const owned = await transaction.case.findFirst({ where: { id: caseId, userId }, include: { profile: true } });
+      if (!owned?.profile || !isProfileConfirmed(owned.profile) || !["READY_FOR_RESEARCH", "RESEARCH_FAILED", "RESEARCHING"].includes(owned.status)) return { outcome: "NOT_RECOVERABLE" as const };
       const job = await transaction.researchJob.findFirst({
         where: { caseId, userId },
       });
@@ -226,7 +226,7 @@ export class PrismaResearchRepository implements ResearchRepository {
       });
       if (!reset) return { outcome: "NOT_FOUND" };
       return { outcome: "RESET", job: reset };
-    });
+    }, { timeout: 30_000 });
   }
 
   async recordQueries(claim: ResearchClaim, plan: ResearchPlan) {
@@ -261,11 +261,15 @@ export class PrismaResearchRepository implements ResearchRepository {
         where: { researchAttemptId: claim.attemptId },
         orderBy: { position: "asc" },
       });
-    });
+    }, { timeout: 30_000 });
   }
 
   async complete(input: Parameters<ResearchRepository["complete"]>[0]) {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, input.claim.job.userId, input.claim.job.caseId)) return false;
+      const profile = await transaction.caseProfile.findUnique({ where: { caseId: input.claim.job.caseId } });
+      const profileHash = hashIntakeProfile(input.claim.caseProfile);
+      if (!profile || hashIntakeProfile(profile) !== profileHash || !isProfileConfirmed(profile)) return false;
       const updated = await transaction.researchJob.updateMany({
         where: {
           id: input.claim.job.id,
@@ -306,31 +310,15 @@ export class PrismaResearchRepository implements ResearchRepository {
         data: { status: CaseStatus.RESEARCH_COMPLETE },
       });
       if (caseUpdate.count !== 1) throw new Error("RESEARCH_CASE_STATE_CONFLICT");
-      const result = await transaction.researchResult.upsert({
-        where: { researchJobId: input.claim.job.id },
-        create: {
-          researchJobId: input.claim.job.id,
-          caseId: input.claim.job.caseId,
-          queryCount: input.queryCount,
-          candidateDocumentCount: input.candidateDocumentCount,
-          selectedDocumentCount: input.selectedDocumentCount,
-          evidenceCount: input.evidence.length,
-          keywords: input.keywords,
-          statutes: input.statutes,
-          completedAt: input.completedAt,
+      await transaction.researchResult.updateMany({ where: { caseId: input.claim.job.caseId, isCurrent: true }, data: { isCurrent: false } });
+      const result = await transaction.researchResult.create({
+        data: {
+          researchJobId: input.claim.job.id, caseId: input.claim.job.caseId,
+          researchAttemptId: input.claim.attemptId, caseProfileHash: profileHash, isCurrent: true,
+          queryCount: input.queryCount, candidateDocumentCount: input.candidateDocumentCount,
+          selectedDocumentCount: input.selectedDocumentCount, evidenceCount: input.evidence.length,
+          keywords: input.keywords, statutes: input.statutes, completedAt: input.completedAt,
         },
-        update: {
-          queryCount: input.queryCount,
-          candidateDocumentCount: input.candidateDocumentCount,
-          selectedDocumentCount: input.selectedDocumentCount,
-          evidenceCount: input.evidence.length,
-          keywords: input.keywords,
-          statutes: input.statutes,
-          completedAt: input.completedAt,
-        },
-      });
-      await transaction.researchEvidence.deleteMany({
-        where: { researchResultId: result.id },
       });
       if (input.evidence.length > 0) {
         await transaction.researchEvidence.createMany({
@@ -343,11 +331,12 @@ export class PrismaResearchRepository implements ResearchRepository {
         });
       }
       return true;
-    });
+    }, { timeout: 30_000 });
   }
 
   async fail(input: Parameters<ResearchRepository["fail"]>[0]) {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, input.claim.job.userId, input.claim.job.caseId)) return false;
       const updated = await transaction.researchJob.updateMany({
         where: {
           id: input.claim.job.id,
@@ -387,7 +376,7 @@ export class PrismaResearchRepository implements ResearchRepository {
       });
       if (caseUpdate.count !== 1) throw new Error("RESEARCH_CASE_STATE_CONFLICT");
       return true;
-    });
+    }, { timeout: 30_000 });
   }
 
   async getViewOwned(userId: string, caseId: string): Promise<ResearchView | null> {
@@ -399,7 +388,9 @@ export class PrismaResearchRepository implements ResearchRepository {
           take: 1,
           include: { queries: { orderBy: { position: "asc" } } },
         },
-        result: {
+        case: { select: { profile: true, status: true } },
+        results: {
+          where: { isCurrent: true }, take: 1,
           include: {
             evidence: {
               orderBy: { rank: "asc" },
@@ -415,8 +406,12 @@ export class PrismaResearchRepository implements ResearchRepository {
       },
     });
     if (!job) return null;
+    const candidate = job.results[0];
+    const result = candidate && job.case.profile && candidate.caseProfileHash === hashIntakeProfile(job.case.profile) ? candidate : null;
+    if (!result && ["INTAKE", "READY_FOR_RESEARCH"].includes(job.case.status) &&
+        job.status !== "RUNNING" && job.status !== "PENDING") return null;
     const documents = new Map<string, NonNullable<ResearchView["result"]>["documents"][number]>();
-    for (const evidence of job.result?.evidence ?? []) {
+    for (const evidence of result?.evidence ?? []) {
       const document = evidence.chunk.document;
       const current = documents.get(document.id);
       if (!current || evidence.semanticScore > current.bestScore) {
@@ -436,15 +431,15 @@ export class PrismaResearchRepository implements ResearchRepository {
     return {
       job,
       queries: job.attemptHistory[0]?.queries ?? [],
-      result: job.result
+      result: result
         ? {
-            queryCount: job.result.queryCount,
-            candidateDocumentCount: job.result.candidateDocumentCount,
-            selectedDocumentCount: job.result.selectedDocumentCount,
-            evidenceCount: job.result.evidenceCount,
-            keywords: job.result.keywords,
-            statutes: job.result.statutes,
-            completedAt: job.result.completedAt,
+            queryCount: result.queryCount,
+            candidateDocumentCount: result.candidateDocumentCount,
+            selectedDocumentCount: result.selectedDocumentCount,
+            evidenceCount: result.evidenceCount,
+            keywords: result.keywords,
+            statutes: result.statutes,
+            completedAt: result.completedAt,
             documents: [...documents.values()],
           }
         : null,

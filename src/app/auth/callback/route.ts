@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const requestedNext = url.searchParams.get("next");
-  const next = requestedNext?.startsWith("/") ? requestedNext : "/onboarding";
+  const next = requestedNext === "/reset-password" ? "/reset-password" : "/onboarding";
 
   if (code) {
     const supabase = await createClient();
@@ -14,5 +14,10 @@ export async function GET(request: Request) {
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
   }
 
-  return NextResponse.redirect(new URL("/login?error=confirmation", url.origin));
+  return NextResponse.redirect(new URL(
+    next === "/reset-password"
+      ? "/forgot-password?error=expired"
+      : "/login?error=confirmation",
+    url.origin,
+  ));
 }

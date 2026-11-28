@@ -21,6 +21,10 @@ const completeProfile = {
 };
 
 describe("intake review state", () => {
+  it("requires every core field even if a stored score is high", () => {
+    expect(isReadyForReview({ ...completeProfile, jurisdiction: null }, 0.8)).toBe(false);
+    expect(isReadyForReview({ ...completeProfile, facts: " " }, 0.8)).toBe(false);
+  });
   it("distinguishes extraction readiness from user confirmation", () => {
     expect(isReadyForReview(completeProfile, 0.8)).toBe(true);
     expect(isProfileConfirmed(completeProfile)).toBe(false);

@@ -1,7 +1,9 @@
 import { CaseStatus, MessageRole } from "@/generated/prisma/enums";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db/prisma";
-import { hashIntakeProfile } from "@/domain/intake-review";
+import { hashIntakeProfile, isReadyForReview } from "@/domain/intake-review";
+import { lockOwnedCase } from "./case-lock";
+import { AppError } from "@/domain/errors";
 import type {
   CaseRepository,
   CaseStatusValue,
@@ -46,6 +48,7 @@ export class PrismaCaseRepository implements CaseRepository {
   ) {
     try {
       return await this.prisma.$transaction(async (transaction) => {
+        if (!await lockOwnedCase(transaction, input.userId, input.caseId)) return { outcome: "NOT_FOUND" as const };
         const ownedCase = await transaction.case.findFirst({
           where: { id: input.caseId, userId: input.userId },
           include: { profile: true },
@@ -78,7 +81,7 @@ export class PrismaCaseRepository implements CaseRepository {
         if (ownedCase.status !== CaseStatus.INTAKE) {
           return { outcome: "NOT_READY" as const };
         }
-        if (ownedCase.profile.completenessScore < input.threshold) {
+        if (!isReadyForReview(ownedCase.profile, input.threshold)) {
           return { outcome: "NOT_READY" as const };
         }
         if (currentHash !== input.expectedHash) {
@@ -111,7 +114,7 @@ export class PrismaCaseRepository implements CaseRepository {
         if (transitioned.count !== 1) throw new Error("CASE_CONFIRMATION_CONFLICT");
 
         return { outcome: "CONFIRMED" as const, profile, message };
-      });
+      }, { timeout: 30_000 });
     } catch (error) {
       if (!isUniqueConstraintError(error)) throw error;
       const existing = await this.prisma.case.findFirst({
@@ -179,7 +182,7 @@ export class PrismaCaseRepository implements CaseRepository {
           model: input.model,
         },
       });
-    });
+    }, { timeout: 30_000 });
   }
 
   async saveUserMessageOwned(
@@ -274,7 +277,7 @@ export class PrismaCaseRepository implements CaseRepository {
           },
         });
         return { message: saved, created: true };
-      });
+      }, { timeout: 30_000 });
     } catch (error) {
       if (!isUniqueConstraintError(error)) throw error;
       const existing = await this.findAssistantReplyOwned(
@@ -322,21 +325,44 @@ export class PrismaCaseRepository implements CaseRepository {
     caseId: string,
     profile: Parameters<CaseRepository["updateProfileAndStatusOwned"]>[2],
     status: CaseStatusValue,
+    expectedProfileHash?: string,
   ) {
     return this.prisma.$transaction(async (transaction) => {
+      if (!await lockOwnedCase(transaction, userId, caseId)) throw new AppError("NOT_FOUND", "Case not found.", 404);
       const ownedCase = await transaction.case.findFirst({
         where: { id: caseId, userId },
-        select: { id: true },
+        include: { profile: true },
       });
-      if (!ownedCase) throw new Error("OWNED_CASE_NOT_FOUND");
+      if (!ownedCase?.profile) throw new Error("OWNED_CASE_NOT_FOUND");
+      const previousHash = hashIntakeProfile(ownedCase.profile);
+      if (expectedProfileHash && previousHash !== expectedProfileHash) {
+        throw new AppError("CASE_PROFILE_CONFLICT", "Case details changed during this reply. Review the latest details and retry.", 409, true);
+      }
+      const materialChange = previousHash !== hashIntakeProfile(profile);
+      const nextStatus = materialChange ? CaseStatus.INTAKE
+        : ownedCase.status !== CaseStatus.INTAKE && ownedCase.status !== CaseStatus.READY_FOR_RESEARCH ? ownedCase.status : CaseStatus[status];
+      if (materialChange) {
+        const now = new Date();
+        await transaction.researchResult.updateMany({ where: { caseId, isCurrent: true }, data: { isCurrent: false } });
+        for (const kind of ["research", "report"] as const) {
+          const failure = { status: "FAILED" as const, errorCategory: "PROFILE_CHANGED", errorMessage: "Case details changed. Confirm the updated intake and run research again.", completedAt: now };
+          if (kind === "research") {
+            await transaction.researchJob.updateMany({ where: { caseId, status: { in: ["PENDING", "RUNNING"] } }, data: { ...failure, leaseToken: null, leaseExpiresAt: null } });
+            await transaction.researchAttempt.updateMany({ where: { researchJob: { caseId }, status: "RUNNING" }, data: failure });
+          } else {
+            await transaction.reportJob.updateMany({ where: { caseId, status: { in: ["PENDING", "RUNNING"] } }, data: { ...failure, leaseToken: null, leaseExpiresAt: null } });
+            await transaction.reportAttempt.updateMany({ where: { reportJob: { caseId }, status: "RUNNING" }, data: failure });
+          }
+        }
+      }
 
       const updatedProfiles = await transaction.caseProfile.updateMany({
         where: { caseId, case: { userId } },
-        data: profile,
+        data: { ...profile, ...(materialChange ? { confirmedAt: null, confirmedHash: null } : {}) },
       });
       const updatedCases = await transaction.case.updateMany({
         where: { id: caseId, userId },
-        data: { status: CaseStatus[status] },
+        data: { status: nextStatus },
       });
       if (updatedProfiles.count !== 1 || updatedCases.count !== 1) {
         throw new Error("OWNED_CASE_NOT_FOUND");
@@ -346,7 +372,7 @@ export class PrismaCaseRepository implements CaseRepository {
       });
       if (!updated) throw new Error("OWNED_CASE_NOT_FOUND");
       return updated;
-    });
+    }, { timeout: 30_000 });
   }
 
   async getSummaryOwned(userId: string, caseId: string) {
@@ -417,7 +443,7 @@ export class PrismaCaseRepository implements CaseRepository {
       });
       if (!updated) throw new Error("OWNED_CASE_NOT_FOUND");
       return updated;
-    });
+    }, { timeout: 30_000 });
   }
 }
 

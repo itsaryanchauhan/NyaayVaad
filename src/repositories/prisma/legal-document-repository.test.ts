@@ -188,6 +188,7 @@ function linkHarness(owned = true) {
   const updateMany = vi.fn(async () => ({ count: 1 }));
   const upsert = vi.fn(async () => ({}));
   const transaction = {
+    $queryRaw: vi.fn(async () => [{ id: claim.job.caseId }]),
     researchJob: { findFirst },
     legalDocument: { findMany },
     caseLegalDocument: { updateMany, upsert },
@@ -249,5 +250,89 @@ describe("PrismaLegalDocumentRepository corpus case links", () => {
     expect(fixture.findMany).not.toHaveBeenCalled();
     expect(fixture.updateMany).not.toHaveBeenCalled();
     expect(fixture.upsert).not.toHaveBeenCalled();
+  });
+});
+
+
+function retiredAttemptHarness(caseOwned = true) {
+  let writes = 0;
+  const transaction = {
+    $queryRaw: async () => caseOwned ? [{ id: claim.job.caseId }] : [],
+    researchQuery: {
+      findFirst: async (query: { where: { researchAttempt: { status?: string; researchJob: { status?: string } } } }) => {
+        const attempt = query.where.researchAttempt;
+        return attempt.status === "RUNNING" && attempt.researchJob.status === "RUNNING"
+          ? null : { id: "query-id", researchAttemptId: claim.attemptId };
+      },
+    },
+    legalDocument: {
+      upsert: async () => { writes += 1; return documentRecord(); },
+      update: async () => documentRecord(),
+    },
+    researchQueryDocument: {
+      upsert: async () => ({}),
+      count: async () => 1,
+      findUnique: async () => null,
+      findMany: async () => [],
+    },
+    caseLegalDocument: {
+      findUnique: async () => null,
+      findMany: async () => [],
+      upsert: async () => { writes += 1; return {}; },
+      updateMany: async () => { writes += 1; return { count: 1 }; },
+    },
+    researchAttempt: {
+      findFirst: async (query: { where: { status?: string; researchJob: { status?: string } } }) =>
+        query.where.status === "RUNNING" && query.where.researchJob.status === "RUNNING"
+          ? null : { id: claim.attemptId },
+    },
+  };
+  const prisma = {
+    $transaction: async (operation: (client: typeof transaction) => Promise<unknown>) => operation(transaction),
+  };
+  return { repository: new PrismaLegalDocumentRepository(prisma as never), writes: () => writes };
+}
+
+describe("PrismaLegalDocumentRepository revision fencing", () => {
+  it("rejects search writes from an attempt cancelled by profile revision", async () => {
+    const fixture = retiredAttemptHarness();
+    await expect(fixture.repository.upsertSearchHit({
+      userId: claim.job.userId,
+      caseId: claim.job.caseId,
+      researchJobId: claim.job.id,
+      researchQueryId: "query-id",
+      rank: 1,
+      document: { ...input(), snippet: "A search hit" },
+    })).rejects.toThrow("RESEARCH_QUERY_NOT_OWNED");
+    expect(fixture.writes()).toBe(0);
+  });
+
+  it("does not replace current selections using a retired attempt", async () => {
+    const fixture = retiredAttemptHarness();
+    await expect(fixture.repository.selectCandidates({
+      userId: claim.job.userId,
+      caseId: claim.job.caseId,
+      researchJobId: claim.job.id,
+      researchAttemptId: claim.attemptId,
+      limit: 5,
+    })).rejects.toThrow("RESEARCH_ATTEMPT_NOT_OWNED");
+    expect(fixture.writes()).toBe(0);
+  });
+
+  it("does not mutate corpus links after the owned case disappears", async () => {
+    const fixture = linkHarness();
+    // Simulate a row disappearing before the transaction can obtain its case lock.
+    const prisma = {
+      $transaction: async (operation: (client: unknown) => Promise<unknown>) => operation({
+        $queryRaw: async () => [],
+        researchJob: { findFirst: async () => ({ id: claim.job.id }) },
+        legalDocument: { findMany: fixture.findMany },
+        caseLegalDocument: { updateMany: fixture.updateMany, upsert: fixture.upsert },
+      }),
+    };
+    const repository = new PrismaLegalDocumentRepository(prisma as never);
+    await expect(repository.linkCorpusSelection({ claim, evidence: [] }))
+      .rejects.toMatchObject({ code: "RESEARCH_LEASE_LOST" });
+    expect(fixture.updateMany).not.toHaveBeenCalled();
   });
 });

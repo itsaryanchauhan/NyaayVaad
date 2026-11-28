@@ -19,6 +19,10 @@ export const caseProfileExtractionSchema = z
 
 export type CaseProfileExtraction = z.infer<typeof caseProfileExtractionSchema>;
 
+export const profileCompletenessSchema = z.object({
+  completeness: z.number().min(0).max(1),
+}).strict();
+
 export interface CaseProfileState {
   issue: string | null;
   issueConfidence: number;
@@ -47,6 +51,7 @@ export function mergeCaseProfile(
   contradictionConfidenceFloor: number,
 ): CaseProfileState {
   const merged: CaseProfileState = { ...existing };
+  let rejectedDetails = false;
 
   for (const field of fields) {
     const next = candidate[field.value];
@@ -64,7 +69,10 @@ export function mergeCaseProfile(
       (next.confidence >= contradictionConfidenceFloor &&
         next.confidence >= previousConfidence);
 
-    if (!mayReplace) continue;
+    if (!mayReplace) {
+      rejectedDetails = true;
+      continue;
+    }
 
     merged[field.value] = next.value.trim();
     merged[field.confidence] = isSameValue
@@ -72,7 +80,12 @@ export function mergeCaseProfile(
       : next.confidence;
   }
 
-  merged.completenessScore = calculateCompleteness(merged);
+  // Extraction certainty and field coverage do not establish substantive intake readiness.
+  merged.completenessScore = Math.min(
+    calculateCompleteness(merged),
+    candidate.completeness,
+    rejectedDetails ? existing.completenessScore : 1,
+  );
   return merged;
 }
 

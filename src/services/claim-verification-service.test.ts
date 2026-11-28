@@ -110,6 +110,64 @@ describe("ClaimVerificationService", () => {
     },
   );
 
+  it("passes section purpose to the independent verifier for prospective action review", async () => {
+    const verifier = provider({ status: "SUPPORTED", reason: "Direct support.", supportingEvidenceIds: ["E1"] });
+    const value = report();
+    value.sections = value.sections.filter(({ key }) => key === "NEXT_STEPS");
+    await new ClaimVerificationService(verifier).verify({ report: value, caseProfile: profile, evidence });
+    expect(verifier.verify).toHaveBeenCalledWith(expect.objectContaining({ sectionKeys: ["NEXT_STEPS"] }));
+  });
+
+  it("provides the report's other claims and section usages for semantic repetition review", async () => {
+    const value = report();
+    value.claims.push({ ...value.claims[0]!, id: "claim-2", text: "Reasonable notice was required by the court." });
+    value.sections.find(({ key }) => key === "PRECEDENTS")!.blocks = [{ kind: "PARAGRAPH", text: value.claims[1]!.text, claimIds: ["claim-2"] }];
+    const verifier = provider({ status: "SUPPORTED", reason: "Support.", supportingEvidenceIds: ["E1"] });
+    await new ClaimVerificationService(verifier).verify({ report: value, caseProfile: profile, evidence });
+    expect(verifier.verify).toHaveBeenCalledWith(expect.objectContaining({
+      reportOutline: expect.objectContaining({
+        claims: expect.arrayContaining([expect.objectContaining({ id: "claim-2", text: "Reasonable notice was required by the court." })]),
+        sections: expect.arrayContaining([expect.objectContaining({ key: "PRECEDENTS", claimIds: ["claim-2"] })]),
+      }),
+    }));
+  });
+
+  it("retains every batch decision and checks supporting sources against each claim's own context", async () => {
+    const value = report();
+    value.claims = [
+      value.claims[0]!,
+      { ...value.claims[0]!, id: "claim-2", evidenceIds: ["E2"] },
+      { ...value.claims[0]!, id: "claim-3" },
+    ];
+    const batchProvider = {
+      ...provider({ status: "SUPPORTED", reason: "Fallback must not run.", supportingEvidenceIds: ["E1"] }),
+      verifyBatch: vi.fn().mockResolvedValue([
+        { claimId: "claim-3", status: "PARTIALLY_SUPPORTED", reason: "Too broad.", supportingEvidenceIds: ["E1"] },
+        { claimId: "claim-1", status: "SUPPORTED", reason: "Direct support.", supportingEvidenceIds: ["E1"] },
+        { claimId: "claim-2", status: "SUPPORTED", reason: "Wrong source from another claim.", supportingEvidenceIds: ["E1"] },
+      ]),
+    };
+    const result = await new ClaimVerificationService(batchProvider).verify({
+      report: value, caseProfile: profile, evidence: [...evidence, { ...evidence[0]!, evidenceId: "E2" }],
+    });
+    expect(batchProvider.verify).not.toHaveBeenCalled();
+    expect(batchProvider.verifyBatch).toHaveBeenCalledTimes(1);
+    expect(result.allSupported).toBe(false);
+    expect(result.results.map(({ claimId, status }) => ({ claimId, status }))).toEqual([
+      { claimId: "claim-1", status: "SUPPORTED" },
+      { claimId: "claim-2", status: "INVALID_REFERENCE" },
+      { claimId: "claim-3", status: "PARTIALLY_SUPPORTED" },
+    ]);
+  });
+
+  it.each([{ results: [] }, { results: [
+    { claimId: "claim-1", status: "SUPPORTED", reason: "Support.", supportingEvidenceIds: ["E1"] },
+    { claimId: "claim-1", status: "SUPPORTED", reason: "Duplicate.", supportingEvidenceIds: ["E1"] },
+  ] }])("rejects incomplete or duplicate batch verification results", async ({ results }) => {
+    const batchProvider = { ...provider({ status: "SUPPORTED", reason: "Support.", supportingEvidenceIds: ["E1"] }), verifyBatch: vi.fn().mockResolvedValue(results) };
+    await expect(new ClaimVerificationService(batchProvider).verify({ report: report(), caseProfile: profile, evidence })).rejects.toMatchObject({ code: "PROVIDER_MALFORMED_RESPONSE" });
+  });
+
   it("rejects invented or out-of-context evidence before semantic verification", async () => {
     const verifier = provider({
       status: "SUPPORTED",

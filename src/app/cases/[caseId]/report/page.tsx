@@ -1,3 +1,4 @@
+import { ArrowLeft, Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
@@ -26,9 +27,7 @@ export default async function ReportPage({
   const parsedCaseId = caseIdSchema.safeParse((await params).caseId);
   if (!parsedCaseId.success) notFound();
   const requestedReportIdRaw = (await searchParams).reportId;
-  const requestedReportId = requestedReportIdRaw
-    ? caseIdSchema.safeParse(requestedReportIdRaw)
-    : null;
+  const requestedReportId = requestedReportIdRaw ? caseIdSchema.safeParse(requestedReportIdRaw) : null;
   if (requestedReportId && !requestedReportId.success) notFound();
   const view = await services.reportJobService
     .getView(user.id, parsedCaseId.data, requestedReportId?.data)
@@ -47,13 +46,21 @@ export default async function ReportPage({
       <main className="report-page">
         <header className="report-titlebar">
           <div>
-            <Link href={`/cases/${parsedCaseId.data}`}>Back to case</Link>
-            <p className="section-label">NyaayVaad legal research report</p>
+            <Link className="case-back-link" href={`/cases/${parsedCaseId.data}`}>
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Back to case</span>
+            </Link>
+            <p className="section-label" style={{ marginTop: "0.95rem" }}>
+              NyaayVaad legal research report
+            </p>
             <h1>{report.title}</h1>
-            <p>{report.caseTitle} · Version {report.version} · {report.createdAt.toLocaleDateString("en-IN")}</p>
+            <p>
+              {report.caseTitle} · Version {report.version} · {report.createdAt.toLocaleDateString("en-IN")}
+            </p>
           </div>
           <a className="primary-button" href={`/api/cases/${parsedCaseId.data}/report/${report.id}/pdf`}>
-            Download PDF
+            <Download size={15} aria-hidden="true" />
+            <span>Download PDF</span>
           </a>
         </header>
 
@@ -77,41 +84,63 @@ export default async function ReportPage({
           </nav>
         ) : null}
 
-        <article className="legal-report">
-          {report.sections.map((section) => (
-            <section key={section.key}>
-              <h2>{section.heading}</h2>
-              {section.blocks.map((block, index) => {
-                const numbers = [...new Set(
-                  block.claimIds.flatMap((claimId) => claimCitations[claimId] ?? []),
-                )];
-                const content = (
-                  <>
-                    {block.text}{numbers.map((number) => (
-                      <a key={number} className="citation-marker" href={`#source-${number}`}>[{number}]</a>
-                    ))}
-                  </>
-                );
-                return block.kind === "BULLET"
-                  ? <ul key={index}><li>{content}</li></ul>
-                  : <p key={index}>{content}</p>;
-              })}
-            </section>
-          ))}
+        <div className="report-layout">
+          <aside className="report-outline" aria-label="Report outline">
+            <p className="report-outline-title">Sections</p>
+            <ul>
+              {report.sections.map((section) => (
+                <li key={section.key}>
+                  <a href={`#section-${section.key}`}>{section.heading}</a>
+                </li>
+              ))}
+              <li>
+                <a href="#report-sources">Sources ({citations.sources.length})</a>
+              </li>
+            </ul>
+          </aside>
 
-          <section className="report-sources">
-            <h2>Sources</h2>
-            {citations.sources.map((source) => (
-              <details id={`source-${source.number}`} key={source.documentId}>
-                <summary>[{source.number}] {source.display}</summary>
-                {source.excerpts.map((excerpt, index) => <blockquote key={index}>{excerpt}</blockquote>)}
-                <a href={source.sourceUrl} target="_blank" rel="noreferrer">Open trusted source</a>
-              </details>
+          <article className="legal-report">
+            {report.sections.map((section) => (
+              <section key={section.key} id={`section-${section.key}`}>
+                <h2>{section.heading}</h2>
+                {section.blocks.map((block, index) => {
+                  const numbers = [...new Set(block.claimIds.flatMap((claimId) => claimCitations[claimId] ?? []))];
+                  const content = (
+                    <>
+                      {block.text}
+                      {numbers.map((number) => (
+                        <a key={number} className="citation-marker" href={`#source-${number}`}>
+                          [{number}]
+                        </a>
+                      ))}
+                    </>
+                  );
+                  return block.kind === "BULLET" ? <ul key={index}><li>{content}</li></ul> : <p key={index}>{content}</p>;
+                })}
+              </section>
             ))}
-          </section>
 
-          <aside className="report-disclaimer">{REPORT_DISCLAIMER}</aside>
-        </article>
+            <section className="report-sources" id="report-sources">
+              <h2>Sources</h2>
+              {citations.sources.map((source) => (
+                <details id={`source-${source.number}`} key={source.documentId}>
+                  <summary>
+                    [{source.number}] {source.display}
+                  </summary>
+                  {source.excerpts.map((excerpt, index) => (
+                    <blockquote key={index}>{excerpt}</blockquote>
+                  ))}
+                  <a href={source.sourceUrl} target="_blank" rel="noreferrer">
+                    <span>Open trusted source</span>
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </a>
+                </details>
+              ))}
+            </section>
+
+            <aside className="report-disclaimer">{REPORT_DISCLAIMER}</aside>
+          </article>
+        </div>
       </main>
     </AppShell>
   );

@@ -51,6 +51,8 @@ describe("ReportPanel", () => {
     );
 
     expect(screen.getByText("Checking every legal claim against its sources.")).toBeInTheDocument();
-    expect(screen.queryByText(/verification/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Generating report");
+    expect(screen.getByRole("list", { name: "Report progress" })).toBeInTheDocument();
+    expect(screen.getByText("Check sources")).toHaveAttribute("aria-current", "step");
   });
 });

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const researchQuerySchema = z
   .object({
-    query: z.string().trim().min(3).max(300),
+    query: z.string().trim().min(3).max(180),
     purpose: z.string().trim().min(3).max(240),
   })
   .strict();
@@ -55,7 +55,9 @@ export function profileMaintainedStatus(
   current: ResearchCaseStatusValue,
   complete: boolean,
   confirmed = false,
+  materialChange = false,
 ): ResearchCaseStatusValue {
+  if (materialChange) return "INTAKE";
   if (current !== "INTAKE" && current !== "READY_FOR_RESEARCH") return current;
   return complete && confirmed ? "READY_FOR_RESEARCH" : "INTAKE";
 }

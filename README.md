@@ -6,6 +6,8 @@ The product provides legal information and research assistance. It is not a cour
 
 ## Requirements and install
 
+For the two prepared synthetic scenarios and hosting notes, see [the demo walkthrough](docs/demo-walkthrough.md).
+
 - Node.js 22.12+ (`.nvmrc` uses 22.23.2)
 - Supabase Email/Password Auth and PostgreSQL with `pgvector`
 - Groq and Gemini credentials
@@ -23,6 +25,16 @@ npm run dev
 ```
 
 `DATABASE_URL` is the pooled Prisma runtime connection. `DIRECT_URL` is the direct/session migration connection. They are explicit and not interchangeable.
+
+Prisma commands read `.env.local` before `.env`, without overriding variables already supplied by the host. The production build generates the Prisma client automatically.
+
+### Vercel
+
+Use Node.js 22 and Fluid compute. `vercel.json` gives API functions a 300-second duration; research and report jobs continue through Next.js `after()` within that budget. Configure the real environment variables from `.env.example` in Vercel, with `RESEARCH_SOURCE_MODE=preloaded_corpus`.
+
+Set `ONNXRUNTIME_NODE_INSTALL=skip` in the Vercel **build environment** before installing dependencies. The CPU runtime ships with the npm package; this prevents its Linux installer from downloading unnecessary CUDA/TensorRT GPU libraries that can make function bundles too large to group on Hobby. Redeploy without the build cache if dependencies were already installed without this setting.
+
+The deployed BGE query model uses writable temporary storage. PDF font files are explicitly included in the production trace. Corpus ingestion remains an operator command, and database migrations use `DIRECT_URL` on the direct or session connection, not the transaction pool.
 
 ## Environment
 

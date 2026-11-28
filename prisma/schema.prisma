@@ -143,7 +143,7 @@ model Case {
   summary   ConversationSummary?
   researchJob   ResearchJob?
   legalDocuments CaseLegalDocument[]
-  researchResult ResearchResult?
+  researchResults ResearchResult[]
   reportJob      ReportJob?
   reports        LegalReport[]
   documents      CaseDocument[]
@@ -250,7 +250,7 @@ model ResearchJob {
   case           Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
   attemptHistory ResearchAttempt[]
   caseDocuments  CaseLegalDocument[]
-  result         ResearchResult?
+  results        ResearchResult[]
 
   @@index([userId, status])
   @@index([status, leaseExpiresAt])
@@ -272,6 +272,7 @@ model ResearchAttempt {
   updatedAt      DateTime              @updatedAt @db.Timestamptz(6)
   researchJob    ResearchJob           @relation(fields: [researchJobId], references: [id], onDelete: Cascade)
   queries        ResearchQuery[]
+  result         ResearchResult?
 
   @@unique([researchJobId, attemptNumber])
   @@index([researchJobId, status])
@@ -381,8 +382,11 @@ model LegalDocumentChunk {
 
 model ResearchResult {
   id                     String             @id @default(uuid()) @db.Uuid
-  researchJobId          String             @unique @db.Uuid
-  caseId                 String             @unique @db.Uuid
+  researchJobId          String             @db.Uuid
+  caseId                 String             @db.Uuid
+  researchAttemptId      String?            @unique @db.Uuid
+  caseProfileHash        String?
+  isCurrent              Boolean            @default(true)
   queryCount             Int
   candidateDocumentCount Int
   selectedDocumentCount Int
@@ -394,9 +398,13 @@ model ResearchResult {
   updatedAt              DateTime           @updatedAt @db.Timestamptz(6)
   researchJob            ResearchJob        @relation(fields: [researchJobId], references: [id], onDelete: Cascade)
   case                   Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  attempt                ResearchAttempt?   @relation(fields: [researchAttemptId], references: [id], onDelete: Cascade)
   evidence               ResearchEvidence[]
   reportAttempts         ReportAttempt[]
   reports                LegalReport[]
+
+  @@index([caseId, isCurrent])
+  @@index([researchJobId])
 }
 
 model ResearchEvidence {

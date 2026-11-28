@@ -61,22 +61,26 @@ function generatedReport(): StructuredLegalReport {
   ] as const;
   return {
     title: "Verified legal research report",
-    claims: [{
-      id: "claim-1",
-      basis: "LEGAL_AUTHORITY",
-      text: "The authority discusses notice.",
+    claims: keys.filter((key) => key !== "LIMITATIONS").map((key, index) => ({
+      id: `claim-${index + 1}`,
+      basis: key === "NEXT_STEPS" ? "SYNTHESIS" : "LEGAL_AUTHORITY",
+      text: key === "NEXT_STEPS"
+        ? "Compare the reported notice against the agreement before assessing termination."
+        : `The authority discusses notice: ${key}.`,
       critical: true,
       evidenceIds: ["E1"],
-      profileFields: [],
+      profileFields: key === "NEXT_STEPS" ? ["facts"] : [],
       quote: null,
-    }],
-    sections: keys.map((key) => ({
+    })),
+    sections: keys.map((key, index) => ({
       key,
       heading: key,
       blocks: [{
         kind: key === "LIMITATIONS" ? "BULLET" : "PARAGRAPH",
-        text: key === "LIMITATIONS" ? "Evidence is limited." : "The authority discusses notice.",
-        claimIds: key === "LIMITATIONS" ? [] : ["claim-1"],
+        text: key === "LIMITATIONS" ? "Evidence is limited."
+          : key === "NEXT_STEPS" ? "Compare the reported notice against the agreement before assessing termination."
+          : `The authority discusses notice: ${key}.`,
+        claimIds: key === "LIMITATIONS" ? [] : [`claim-${index + 1}`],
       }],
     })),
     limitations: ["Evidence is limited."],
@@ -200,7 +204,7 @@ describe("LegalReportService", () => {
     ]);
     expect(parts.reports.complete).toHaveBeenCalledWith(expect.objectContaining({
       snapshotHash: "snapshot-hash",
-      promptVersion: "legal-report-v1",
+      promptVersion: "legal-report-v4",
       rendererVersion: "pdf-report-v1",
     }));
   });
@@ -231,6 +235,35 @@ describe("LegalReportService", () => {
       message: "The retrieved judgments did not support every generated legal claim strongly enough. Review the research sources or retry after adding more relevant evidence.",
     }));
     expect(parts.reportProvider.generateReport).toHaveBeenCalledTimes(2);
+  });
+
+  it("repairs repetitive next steps even when every claim is supported", async () => {
+    const repetitive = generatedReport();
+    repetitive.sections.find(({ key }) => key === "NEXT_STEPS")!.blocks = [
+      { ...repetitive.sections[0]!.blocks[0]! },
+    ];
+    repetitive.claims = repetitive.claims.filter(({ id }) => id !== "claim-7");
+    const parts = dependencies({ reportProvider: provider([repetitive, generatedReport()]) });
+    await expect(makeService(parts).runJob("job-1")).resolves.toMatchObject({ outcome: "COMPLETED" });
+    expect(parts.reportProvider.generateReport).toHaveBeenCalledTimes(2);
+    expect(parts.verification.verify).toHaveBeenCalledTimes(2);
+    const repairInput = vi.mocked(parts.reportProvider.generateReport).mock.calls[1]![0];
+    expect(repairInput.repair?.rejectedClaims).toEqual([]);
+    expect(repairInput.repair).toMatchObject({ qualityIssues: expect.arrayContaining([
+      expect.objectContaining({ sectionKey: "NEXT_STEPS" }),
+    ]) });
+  });
+
+  it("does not publish repetitive but independently supported reports after repair is exhausted", async () => {
+    const repetitive = generatedReport();
+    repetitive.sections[2]!.blocks = [{ ...repetitive.sections[0]!.blocks[0]! }];
+    repetitive.claims = repetitive.claims.filter(({ id }) => id !== "claim-3");
+    const parts = dependencies({ reportProvider: provider([repetitive]) });
+    await expect(makeService(parts).runJob("job-1")).resolves.toEqual({ outcome: "FAILED" });
+    expect(parts.reports.complete).not.toHaveBeenCalled();
+    expect(parts.reports.fail).toHaveBeenCalledWith(expect.objectContaining({
+      category: "VERIFICATION_FAILED", message: expect.stringContaining("distinct"),
+    }));
   });
 
   it("classifies provider failures without publishing a report", async () => {

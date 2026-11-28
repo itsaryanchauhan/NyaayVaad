@@ -42,7 +42,8 @@ export function ResearchPanel({
   onEvidenceAvailabilityChange,
   readOnly = false,
 }: ResearchPanelProps) {
-  const [research, setResearch] = useState(initialResearch);
+  const [localResearch, setResearch] = useState(initialResearch);
+  const research = readOnly ? initialResearch : localResearch;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -60,10 +61,10 @@ export function ResearchPanel({
   }, [caseId, onEvidenceAvailabilityChange, onStatusChange]);
 
   useEffect(() => {
-    if (research?.job.status !== "PENDING" && research?.job.status !== "RUNNING") return;
+    if (readOnly || (research?.job.status !== "PENDING" && research?.job.status !== "RUNNING")) return;
     const timer = window.setInterval(() => void refresh().catch(() => undefined), 3_000);
     return () => window.clearInterval(timer);
-  }, [refresh, research?.job.status]);
+  }, [readOnly, refresh, research?.job.status]);
 
   async function begin(retry = false) {
     if (pending) return;

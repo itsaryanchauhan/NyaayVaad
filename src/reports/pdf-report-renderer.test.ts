@@ -50,6 +50,26 @@ function report(): LegalReportView {
 }
 
 describe("PdfKitReportRenderer", () => {
+  it("keeps long report text above the page footer", async () => {
+    const fixture = report();
+    fixture.sections[0]!.blocks[0]!.text = "The authority discusses reasonable notice. ".repeat(220);
+    const bytes = await new PdfKitReportRenderer().renderPdf(fixture);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const document = await getDocument({ data: bytes }).promise;
+    try {
+      expect(document.numPages).toBeGreaterThan(1);
+      for (let index = 1; index <= document.numPages; index++) {
+        const page = await document.getPage(index);
+        const content = await page.getTextContent();
+        expect(content.items.some((item) => "str" in item && item.str.startsWith("NyaayVaad | Page")), `page ${index} footer`).toBe(true);
+        const body = content.items.filter((item) => "str" in item && item.str.trim() && !item.str.startsWith("NyaayVaad | Page"));
+        expect(body.length, `page ${index} has report content`).toBeGreaterThan(0);
+        for (const item of body) {
+          if ("transform" in item) expect(item.transform[5], `page ${index}: ${item.str}`).toBeGreaterThanOrEqual(80);
+        }
+      }
+    } finally { await document.destroy(); }
+  });
   it("produces a readable PDF from persisted verified content", async () => {
     const bytes = await new PdfKitReportRenderer().renderPdf(report());
     expect(Buffer.from(bytes).subarray(0, 4).toString()).toBe("%PDF");

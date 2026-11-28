@@ -1,6 +1,7 @@
 import type { ReportProvider } from "@/ai/interfaces/report-provider";
 import { REPORT_PROMPT_VERSION } from "@/ai/prompts/legal-report";
 import { AppError } from "@/domain/errors";
+import { reportQualityIssues } from "@/domain/report-quality";
 import { structuredLegalReportSchema, type ProviderUsage } from "@/domain/report";
 import {
   reportLogger,
@@ -91,8 +92,9 @@ export class LegalReportService {
         evidence: prepared.input.evidence,
       });
 
+      let qualityIssues = reportQualityIssues(generation.report);
       let repairs = 0;
-      while (!verification.allSupported && repairs < this.dependencies.maxRepairAttempts) {
+      while ((!verification.allSupported || qualityIssues.length > 0) && repairs < this.dependencies.maxRepairAttempts) {
         const rejectedClaims = verification.results
           .filter(({ status }) => status !== "SUPPORTED")
           .map(({ claimId: id, status, reason }) => ({ id, status, reason }));
@@ -108,6 +110,7 @@ export class LegalReportService {
           repair: {
             rejectedClaims,
             originalReport: generation.report,
+            qualityIssues,
           },
         });
         const repaired = {
@@ -126,6 +129,7 @@ export class LegalReportService {
           );
         }
         generation = repaired;
+        qualityIssues = reportQualityIssues(generation.report);
         usage = addUsage(usage, repaired.usage);
         if (!(await this.renew(claim, "VERIFICATION"))) return { outcome: "LEASE_LOST" };
         verification = await this.dependencies.verification.verify({
@@ -139,6 +143,13 @@ export class LegalReportService {
         throw new AppError(
           "VERIFICATION_FAILED",
           "The retrieved judgments did not support every generated legal claim strongly enough. Review the research sources or retry after adding more relevant evidence.",
+          422,
+        );
+      }
+      if (qualityIssues.length > 0) {
+        throw new AppError(
+          "VERIFICATION_FAILED",
+          "The report could not provide distinct sections and evidence-grounded prospective next steps. Review the research evidence or retry with more relevant material.",
           422,
         );
       }

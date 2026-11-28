@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -29,18 +30,36 @@ export function CreateCaseForm() {
   }
 
   if (!open) {
-    return <button className="primary-button" onClick={() => setOpen(true)}>Create a case</button>;
+    return (
+      <button className="primary-button" onClick={() => setOpen(true)}>
+        <Plus size={16} aria-hidden="true" />
+        <span>Create a case</span>
+      </button>
+    );
   }
 
   return (
     <form action={create} className="new-case-form">
       <label>
         Case title
-        <input name="title" minLength={3} maxLength={120} placeholder="For example: Employment dispute" autoFocus required />
+        <input
+          name="title"
+          minLength={3}
+          maxLength={120}
+          placeholder="For example: Employment dispute"
+          autoFocus
+          required
+        />
       </label>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className="form-actions">
-        <button type="button" className="text-button" onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" className="text-button" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
         <button type="submit" className="primary-button" disabled={pending}>
           {pending ? "Creating…" : "Open case"}
         </button>

@@ -23,6 +23,35 @@ const profile: CaseProfileRecord = {
 };
 
 describe("CaseProfileService", () => {
+  it("reassesses the actual merged facts when an unrelated paraphrase is rejected", async () => {
+    let calls = 0;
+    const detailedFacts = "The employee worked January to March for Rs 25,000 monthly; Rs 75,000 is unpaid. Payroll acknowledged the arrears. Payslips and emails are available.";
+    const repository = {
+      findOwnedById: async () => ({ ...profile, status: "INTAKE", profile: { ...profile, issueConfidence: 1, completenessScore: .3 } }),
+      updateProfileAndStatusOwned: async (_u: string, _c: string, next: CaseProfileRecord) => next,
+    } as unknown as CaseRepository;
+    const provider: StructuredProvider = {
+      generateStructured: async <T,>(input: StructuredInput<T>) => {
+        calls++;
+        if (calls === 2) {
+          const data = JSON.parse(input.prompt);
+          expect(data.profile.issue).toBe("Wrongful termination");
+          expect(data.profile.facts).toBe(detailedFacts);
+          return { completeness: .9 } as T;
+        }
+        return {
+          issue: { value: "Employment dispute", confidence: .98 },
+          jurisdiction: { value: "Delhi", confidence: 1 },
+          facts: { value: detailedFacts, confidence: 1 },
+          desiredOutcome: { value: null, confidence: 0 }, completeness: .9,
+        } as T;
+      },
+    };
+    const updated = await new CaseProfileService(repository, provider, .8, .55).updateFromUserTurn("user", profile.caseId, { user: "More facts", documents: [] });
+    expect(calls).toBe(2);
+    expect(updated.completenessScore).toBeGreaterThanOrEqual(.8);
+    expect(updated.issue).toBe("Wrongful termination");
+  });
   it("uses only the user turn and labeled document text as factual input", async () => {
     let promptText = "";
     const repository = {
@@ -125,7 +154,7 @@ describe("CaseProfileService", () => {
     expect(updates).toBe(0);
   });
 
-  it("does not overwrite a completed research state during later chat extraction", async () => {
+  it("reopens intake when later chat adds material facts after completed research", async () => {
     const statuses: string[] = [];
     const repository = {
       findOwnedById: async () => ({
@@ -165,6 +194,6 @@ describe("CaseProfileService", () => {
       { user: "One more detail", assistant: "Noted" },
     );
 
-    expect(statuses).toEqual(["RESEARCH_COMPLETE"]);
+    expect(statuses).toEqual(["INTAKE"]);
   });
 });

@@ -168,6 +168,7 @@ export class PrismaVectorRepository implements VectorRepository {
   async retrievePublicCorpus(input: {
     queryEmbedding: number[];
     topK: number;
+    kind?: "STATUTE";
   }): Promise<RetrievedEvidence[]> {
     const embedding = vectorLiteral(input.queryEmbedding);
     validateTopK(input.topK);
@@ -195,6 +196,7 @@ export class PrismaVectorRepository implements VectorRepository {
       INNER JOIN "LegalDocument" d ON d."id" = c."documentId"
       WHERE d."visibility" = 'PUBLIC'::"LegalDocumentVisibility"
         AND d."ingestionStatus" = 'INGESTED'::"LegalDocumentIngestionStatus"
+        AND (${input.kind !== "STATUTE"} OR (d."court" IS NULL AND d."title" ~* '^Section[[:space:]]+[0-9]+[[:space:]]+in[[:space:]]'))
         AND c."active" = true
         AND c."embedding" IS NOT NULL
       ORDER BY c."embedding" <=> ${embedding}::vector, c."id" ASC

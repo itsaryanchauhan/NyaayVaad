@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import Link from "next/link";
 
+import { AuthShell } from "@/components/auth/auth-shell";
 import { OnboardingForm } from "@/components/onboarding/onboarding-form";
-import { getPrisma } from "@/lib/db/prisma";
 import { requireUser } from "@/lib/auth/user";
+import { getPrisma } from "@/lib/db/prisma";
 
 export default async function OnboardingPage() {
   const user = await requireUser();
@@ -11,13 +11,13 @@ export default async function OnboardingPage() {
   if (profile?.onboardingDone) redirect("/dashboard");
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <Link className="wordmark" href="/">NyaayVaad</Link>
-        <h1>One detail before we begin</h1>
-        <p>Your name helps keep the intake conversation clear and personal.</p>
-        <OnboardingForm />
-      </section>
-    </main>
+    <AuthShell
+      asideTitle="Set up your private case workspace."
+      asideBody="Once onboarded, you can create cases, upload supporting documents, and run citation-grounded legal research."
+    >
+      <h1>One detail before we begin</h1>
+      <p>Your name helps keep the intake conversation clear and personal.</p>
+      <OnboardingForm />
+    </AuthShell>
   );
 }
