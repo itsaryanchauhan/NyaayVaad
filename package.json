@@ -20,6 +20,9 @@
     "corpus:ingest": "tsx scripts/ingest-corpus.ts"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/newsreader": "^5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@fontsource/noto-sans-devanagari": "^5.3.0",
     "@huggingface/transformers": "^4.3.0",
     "@prisma/adapter-pg": "7.10.0",

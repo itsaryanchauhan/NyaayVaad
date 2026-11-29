@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 :root {
+  --font-serif: "Newsreader Variable";
+  --font-sans: "Plus Jakarta Sans Variable";
+  --font-mono: "JetBrains Mono Variable";
   --ink: #121c18;
   --ink-soft: #293631;
   --muted: #5b6963;
