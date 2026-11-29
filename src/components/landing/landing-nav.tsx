@@ -24,18 +24,18 @@ export function LandingNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [mobileOpen]);
+
   return (
     <div className={`bp-nav-wrap ${scrolled ? "is-scrolled" : ""}`}>
       <header className="bp-nav">
-        <div className="bp-nav-top">
-          <span className="bp-nav-meta">NYAAYVAAD // LEGAL INTAKE &amp; VERIFIED RESEARCH</span>
-          <div className="bp-nav-top-links">
-            <span>CORPUS: BGE-384</span>
-            <span>GATE: SHA-256</span>
-            <Link href="/login">Sign in</Link>
-          </div>
-        </div>
-
         <div className="bp-nav-main">
           <Link className="bp-nav-brand" href="/">
             <NyaayVaadMark size={20} />
@@ -48,6 +48,7 @@ export function LandingNav() {
                 key={item.href}
                 href={item.href}
                 className={`bp-nav-cell ${activeHref === item.href ? "is-active" : ""}`}
+                aria-current={activeHref === item.href ? "location" : undefined}
                 onClick={() => setActiveHref(item.href)}
               >
                 <span className="bp-cell-code">{item.code}</span>
@@ -60,7 +61,7 @@ export function LandingNav() {
             <Link className="bp-nav-signin" href="/login">
               Sign in
             </Link>
-            <Link className="bp-nav-cta" href="/signup">
+            <Link className="bp-nav-cta" href="/signup" aria-label="Create an account">
               <span>Create an account</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
@@ -83,6 +84,7 @@ export function LandingNav() {
             <a
               key={item.href}
               href={item.href}
+              aria-current={activeHref === item.href ? "location" : undefined}
               onClick={() => {
                 setActiveHref(item.href);
                 setMobileOpen(false);

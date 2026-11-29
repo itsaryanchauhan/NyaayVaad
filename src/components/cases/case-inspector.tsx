@@ -25,6 +25,7 @@ export function CaseInspector({
   report,
   hasEvidence,
   caseId,
+  id,
 }: {
   activeTab: InspectorTab;
   onTabChange(tab: InspectorTab): void;
@@ -34,6 +35,7 @@ export function CaseInspector({
   report: ReportViewClient;
   hasEvidence: boolean;
   caseId: string;
+  id?: string;
 }) {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   function move(current: number, key: string) {
@@ -53,7 +55,7 @@ export function CaseInspector({
     }
   }
   return (
-    <aside className="case-inspector" aria-label="Case inspector">
+    <aside className="case-inspector" id={id} aria-label="Case inspector">
       <div className="inspector-tabs" role="tablist" aria-label="Case information">
         {tabs.map((tab, index) => {
           const Icon = tab.icon;

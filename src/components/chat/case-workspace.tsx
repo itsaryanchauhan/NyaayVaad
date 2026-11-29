@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronDown, MessageSquareText } from "lucide-react";
+
 import { isReadyForReview } from "@/domain/intake-readiness";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -39,6 +41,19 @@ interface MessageResponse {
   persistedUserMessage?: ChatMessageView;
 }
 
+const STARTER_PROMPTS = [
+  "I was dismissed from my job without notice.",
+  "My employer has not paid my salary.",
+  "My landlord kept my security deposit.",
+  "A product I bought turned out to be defective.",
+];
+
+const INSPECTOR_LABELS: Record<InspectorTab, string> = {
+  details: "Case details",
+  research: "Legal research",
+  report: "Final report",
+};
+
 export function CaseWorkspace({
   caseId,
   initialMessages,
@@ -68,6 +83,7 @@ export function CaseWorkspace({
     caseStatus: initialStatus, job: null, latestReport: null, versions: [],
   });
   const [activeTab, setActiveTab] = useState<InspectorTab>("details");
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [workflowRevision, setWorkflowRevision] = useState(0);
   const [failedSend, setFailedSend] = useState<{
@@ -77,12 +93,16 @@ export function CaseWorkspace({
   const mutationVersion = useRef(0);
   const actionPending = useRef(false);
   const previousStatus = useRef(initialStatus);
+  const inspectTab = useCallback((tab: InspectorTab) => {
+    setActiveTab(tab);
+    setInspectorOpen(true);
+  }, []);
   const updateStatus = useCallback((next: CaseStatusValue) => {
     mutationVersion.current += 1;
-    if (next === "RESEARCH_COMPLETE" && previousStatus.current !== "RESEARCH_COMPLETE") setActiveTab("research");
+    if (next === "RESEARCH_COMPLETE" && previousStatus.current !== "RESEARCH_COMPLETE") inspectTab("research");
     previousStatus.current = next;
     setStatus(next);
-  }, []);
+  }, [inspectTab]);
   const updateResearch = useCallback((view: ResearchViewClient | null) => {
     mutationVersion.current += 1;
     setResearchView(view);
@@ -317,11 +337,11 @@ export function CaseWorkspace({
       <ResearchWorkflowCard
         key={`research-${workflowRevision}`} caseId={caseId} caseStatus={status} initialResearch={researchView}
         onChange={updateResearch}
-        onStatusChange={updateStatus} onInspect={() => setActiveTab("research")}
+        onStatusChange={updateStatus} onInspect={() => inspectTab("research")}
       />
       <ReportWorkflowCard
         key={`report-${workflowRevision}`} caseId={caseId} caseStatus={status} hasEvidence={hasResearchEvidence} initialReport={reportView}
-        onChange={updateReport} onStatusChange={updateStatus} onInspect={() => setActiveTab("report")}
+        onChange={updateReport} onStatusChange={updateStatus} onInspect={() => inspectTab("report")}
       />
     </>
   );
@@ -329,11 +349,33 @@ export function CaseWorkspace({
   return (
     <div className="workspace-grid">
       <section className="chat-panel" aria-label="Case conversation">
+        <div className="chat-toolbar">
+          <div className="chat-toolbar-title">
+            <span className="chat-toolbar-icon" aria-hidden="true">
+              <MessageSquareText size={15} />
+            </span>
+            <span>
+              <span className="chat-toolbar-kicker">CASE FILE // CHAT</span>
+              <strong>Conversation</strong>
+            </span>
+          </div>
+          <div className="chat-toolbar-state" role="status" aria-label={`Case status: ${status.replaceAll("_", " ")}`}>
+            <span className="chat-state-light" data-state={status} aria-hidden="true" />
+            <span>{status.replaceAll("_", " ")}</span>
+          </div>
+        </div>
         <MessageList
           messages={messages}
           intakeReady={status === "READY_FOR_RESEARCH"}
           assistantPending={pending}
           workflow={workflow}
+          starterPrompts={status === "INTAKE" ? STARTER_PROMPTS : undefined}
+          onStarterPrompt={(prompt) => {
+            setDraft(prompt);
+            window.requestAnimationFrame(() => {
+              document.getElementById("case-message")?.focus();
+            });
+          }}
         />
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
         {retryMessageId ? (
@@ -361,9 +403,30 @@ export function CaseWorkspace({
           )}
         />
       </section>
-      <div className="workspace-sidebar">
+      <div className="workspace-sidebar" data-open={inspectorOpen ? "true" : "false"}>
+        <button
+          className="sidebar-toggle"
+          type="button"
+          aria-expanded={inspectorOpen}
+          aria-controls="case-inspector-region"
+          onClick={() => setInspectorOpen((current) => !current)}
+        >
+          <span className="sidebar-toggle-label">
+            <span className="sidebar-toggle-kicker">Case file</span>
+            <strong>{INSPECTOR_LABELS[activeTab]}</strong>
+          </span>
+          <span className="sidebar-toggle-action">
+            <span className="sidebar-toggle-state">
+              <span className="chat-state-light" data-state={status} aria-hidden="true" />
+              {status.replaceAll("_", " ")}
+            </span>
+            <span>{inspectorOpen ? "Hide" : "Open"}</span>
+            <ChevronDown size={15} aria-hidden="true" />
+          </span>
+        </button>
         <CaseInspector
-          caseId={caseId} activeTab={activeTab} onTabChange={setActiveTab}
+          id="case-inspector-region"
+          caseId={caseId} activeTab={activeTab} onTabChange={inspectTab}
           profile={profile} status={status} research={researchView} report={reportView}
           hasEvidence={hasResearchEvidence}
         />

@@ -1,163 +1,242 @@
 "use client";
 
-import { CheckCircle2, FileCheck2, FileSearch, MessageSquareText, Scale } from "lucide-react";
-import { useState } from "react";
+import {
+  CheckCircle2,
+  FileCheck2,
+  Lock,
+  MessageSquare,
+  Search,
+} from "lucide-react";
+import { useRef, useState } from "react";
 
-interface StageSpec {
-  id: string;
-  step: string;
-  title: string;
-  summary: string;
-  barLabel: string;
-  statusText: string;
-  calloutLabel: string;
-  calloutText: string;
-  fields?: Array<{ label: string; value: string }>;
-  evidence?: Array<{ title: string; source: string; badge: string }>;
-}
-
-const stages: StageSpec[] = [
+const stages = [
   {
     id: "intake",
-    step: "01",
-    title: "Guided intake & private documents",
-    summary: "Describe the dispute in plain language and attach PDF, DOCX, or TXT records for server-side text extraction.",
-    barLabel: "Case workspace · Intake",
-    statusText: "Profile building",
-    calloutLabel: "Assistant follow-up",
-    calloutText:
-      "You mentioned an unregistered five-year commercial lease from November 2008 and a written notice in January 2014. Was monthly rent paid after October 2013, and how was the termination notice acknowledged?",
-    fields: [
-      { label: "Attached record", value: "Lease_Agreement_2008.pdf (extracted locally)" },
-      { label: "Retention boundary", value: "Binary discarded · Not added to shared corpus" },
-    ],
+    code: "01",
+    icon: MessageSquare,
+    title: "Guided intake",
+    sub: "Structured conversation",
+    body: "NyaayVaad walks you through a focused conversation — parties involved, timeline, location, relief sought. Nothing is assumed; every field is confirmed before moving forward.",
+    visual: (
+      <div className="showcase-stage-body">
+        <div className="showcase-callout">
+          <div className="showcase-callout-label">FIELD // CONFIRMED</div>
+          <p className="showcase-callout-copy">
+            &ldquo;The incident occurred at the applicant&rsquo;s place of work, 14 March 2024. The
+            opposing party is the employer.&rdquo;
+          </p>
+        </div>
+        <div className="showcase-kv-grid">
+          <div className="showcase-kv">
+            <span>01 / FORUM</span>
+            <p>Labour Court</p>
+          </div>
+          <div className="showcase-kv">
+            <span>02 / SECTION</span>
+            <p>ID Act § 25</p>
+          </div>
+          <div className="showcase-kv">
+            <span>03 / RELIEF</span>
+            <p>Reinstatement</p>
+          </div>
+          <div className="showcase-kv">
+            <span>04 / STAGE</span>
+            <p>Pre-litigation</p>
+          </div>
+        </div>
+      </div>
+    ),
   },
   {
-    id: "confirm",
-    step: "02",
-    title: "Hash-locked case confirmation",
-    summary: "Review the four structured profile fields and explicitly confirm the exact profile hash before any research starts.",
-    barLabel: "CaseProfile · Hash locked",
-    statusText: "READY_FOR_RESEARCH",
-    calloutLabel: "Confirmation gate",
-    calloutText:
-      "Only an explicit confirmation of the currently displayed CaseProfile hash transitions the matter to research. Material edits later reopen intake while keeping earlier versions intact.",
-    fields: [
-      { label: "Issue", value: "Lease renewal dispute & recovery of commercial possession" },
-      { label: "Jurisdiction", value: "New Delhi (commercial tenancy)" },
-      { label: "Facts", value: "Unregistered 5-yr lease (Rs 8,000/mo), holdover rent accepted, written notice served" },
-      { label: "Desired outcome", value: "Research on lawful termination & possession remedies" },
-    ],
+    id: "research",
+    code: "02",
+    icon: Search,
+    title: "Primary law retrieval",
+    sub: "Vector search + BGE-small",
+    body: "Your confirmed profile is embedded with BGE-small and matched against Indian statutes and judgments. Exact chunk boundaries and canonical URLs are preserved — no paraphrasing.",
+    visual: (
+      <div className="showcase-stage-body">
+        <div className="showcase-evidence-list">
+          {[
+            { title: "Municipal Council v. Ram Lal (2019)", ctx: "Supreme Court · Labour" },
+            { title: "ID Act 1947, § 25-F", ctx: "Central Act · Termination" },
+            { title: "High Court Delhi, WP 2021/341", ctx: "HC Delhi · Reinstatement" },
+          ].map((item) => (
+            <div className="showcase-evidence-item" key={item.title}>
+              <div>
+                <strong>{item.title}</strong>
+                <span>{item.ctx}</span>
+              </div>
+              <span className="showcase-badge">MATCH</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
   },
   {
-    id: "retrieval",
-    step: "03",
-    title: "BGE vector & primary-law retrieval",
-    summary: "Generates targeted legal queries, embeds with BGE-small, and retrieves public judgments alongside statutory sections.",
-    barLabel: "PostgreSQL pgvector · 384-dim BGE",
-    statusText: "RESEARCH_COMPLETE",
-    calloutLabel: "Deterministic evidence snapshot",
-    calloutText:
-      "Whole chunks are selected with per-document diversity caps and snapshotted into ReportAttemptEvidence (E1…En). Generation never invents URLs or reruns search.",
-    evidence: [
-      { title: "Transfer of Property Act, 1882 — Section 106", source: "Primary statutory text · Chunk E1", badge: "STATUTE" },
-      { title: "Registration Act, 1908 — Section 49", source: "Primary statutory text · Chunk E2", badge: "STATUTE" },
-      { title: "Ishpinder Kochhar v. Union of India", source: "Delhi High Court · Passage E3", badge: "PRECEDENT" },
-    ],
+    id: "verify",
+    code: "03",
+    icon: CheckCircle2,
+    title: "Independent verification",
+    sub: "Claim ↔ source grounding",
+    body: "Every claim generated by the AI is validated against the exact stored passage. Only SUPPORTED claims reach the report. PARTIAL and UNSUPPORTED claims are stripped automatically.",
+    visual: (
+      <div className="showcase-stage-body">
+        <div className="showcase-evidence-list">
+          {[
+            { label: "SUPPORTED", text: "Employer must give 30 days' notice — ID Act § 25-F(a)", ok: true },
+            { label: "SUPPORTED", text: "Reinstatement is a competent remedy — Ram Lal (2019)", ok: true },
+            { label: "STRIPPED", text: "Claimant entitled to 3 months back pay (ungrounded)", ok: false },
+          ].map((item) => (
+            <div className="showcase-evidence-item" key={item.text}>
+              <div>
+                <strong style={{ fontSize: "0.82rem" }}>{item.text}</strong>
+              </div>
+              <span
+                className="showcase-badge"
+                style={
+                  item.ok
+                    ? undefined
+                    : {
+                        background: "var(--danger-tint)",
+                        color: "var(--danger)",
+                        borderColor: "rgba(162,53,53,0.28)",
+                      }
+                }
+              >
+                {item.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
   },
   {
     id: "report",
-    step: "04",
-    title: "Independent claim verification & PDF",
-    summary: "Drafts structured sections, verifies every quote and claim in an isolated pass, and renders an authenticated PDF.",
-    barLabel: "LegalReport v1 · Verified",
-    statusText: "REPORT_COMPLETE",
-    calloutLabel: "Zero-unverified-claim policy",
-    calloutText:
-      "Every claim must trace to the attempt snapshot, pass exact quote substring validation, and receive a SUPPORTED verdict from a separate verifier request before publication.",
-    evidence: [
-      { title: "Case overview & legal issues", source: "All claims bound to E1–E6 · 0 unsupported claims", badge: "SUPPORTED" },
-      { title: "Application to confirmed facts", source: "Distinguishes confirmed facts from open questions", badge: "SUPPORTED" },
-      { title: "Authenticated PDF brief", source: "Deterministic PDFKit · Noto Sans Latin & Devanagari", badge: "PDF READY" },
-    ],
+    code: "04",
+    icon: FileCheck2,
+    title: "Versioned report",
+    sub: "PDF + citation markers",
+    body: "A structured legal brief is generated with inline citation markers linked to source passages. Any factual edit to the case reopens intake and flags the prior report as stale.",
+    visual: (
+      <div className="showcase-stage-body">
+        <div className="showcase-callout">
+          <div className="showcase-callout-label">REPORT // v2 · VERIFIED</div>
+          <p className="showcase-callout-copy" style={{ lineHeight: 1.75 }}>
+            The termination contravenes § 25-F(a) of the Industrial Disputes Act
+            <sup
+              style={{
+                fontFamily: "var(--font-mono)",
+                fontSize: "0.72em",
+                background: "var(--registry-tint)",
+                color: "var(--registry)",
+                padding: "0 0.3rem",
+                borderRadius: "2px",
+                marginLeft: "0.2rem",
+              }}
+            >
+              [1]
+            </sup>
+            , which requires 30 days&rsquo; prior notice or equivalent compensation before
+            retrenchment.
+          </p>
+        </div>
+        <div className="showcase-evidence-item">
+          <span style={{ fontSize: "0.76rem", color: "var(--muted)" }}>4 sources · 2 statutes · 2 judgments</span>
+          <span className="showcase-badge">
+            <Lock size={10} /> VERIFIED
+          </span>
+        </div>
+      </div>
+    ),
   },
 ];
 
-const stageIcons = [MessageSquareText, CheckCircle2, FileSearch, FileCheck2];
-
 export function WorkflowShowcase() {
-  const [activeId, setActiveId] = useState(stages[0]!.id);
-  const currentIndex = Math.max(0, stages.findIndex((item) => item.id === activeId));
-  const current = stages[currentIndex] ?? stages[0]!;
-  const ActiveIcon = stageIcons[currentIndex] ?? Scale;
+  const [active, setActive] = useState(0);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const stage = stages[active]!;
+  const Icon = stage.icon;
+  const pct = ((active + 1) / stages.length) * 100;
+
+  function moveTab(current: number, key: string) {
+    const next =
+      key === "Home"
+        ? 0
+        : key === "End"
+          ? stages.length - 1
+          : key === "ArrowRight" || key === "ArrowDown"
+            ? (current + 1) % stages.length
+            : key === "ArrowLeft" || key === "ArrowUp"
+              ? (current - 1 + stages.length) % stages.length
+              : current;
+    if (next !== current || key === "Home" || key === "End") {
+      setActive(next);
+      tabRefs.current[next]?.focus();
+    }
+  }
 
   return (
     <div className="showcase-grid">
-      <div className="showcase-tabs" role="tablist" aria-label="NyaayVaad workflow stages">
-        {stages.map((stage) => {
-          const isActive = stage.id === current.id;
+      <div className="showcase-tabs" role="tablist" aria-label="Workflow stages">
+        {stages.map((s, i) => {
+          const SIcon = s.icon;
           return (
             <button
-              key={stage.id}
+              key={s.id}
+              ref={(node) => {
+                tabRefs.current[i] = node;
+              }}
               type="button"
+              id={`workflow-tab-${s.id}`}
               role="tab"
-              aria-selected={isActive}
-              className={`showcase-tab ${isActive ? "is-active" : ""}`}
-              onClick={() => setActiveId(stage.id)}
+              aria-selected={i === active}
+              aria-controls="workflow-panel"
+              tabIndex={i === active ? 0 : -1}
+              className={`showcase-tab${i === active ? " is-active" : ""}`}
+              onClick={() => setActive(i)}
+              onKeyDown={(event) => moveTab(i, event.key)}
             >
               <div className="showcase-tab-top">
-                <span className="showcase-step-num">STAGE // {stage.step}</span>
-                {isActive ? <span className="showcase-live-dot" aria-hidden="true" /> : null}
+                <span className="showcase-step-num">
+                  {s.code}
+                  {" //"}
+                </span>
+                <SIcon size={13} aria-hidden="true" />
               </div>
-              <h3>{stage.title}</h3>
-              <p>{stage.summary}</p>
+              <h3>{s.title}</h3>
+              <p>{s.body.slice(0, 72)}…</p>
             </button>
           );
         })}
       </div>
 
-      <div className="showcase-stage" role="tabpanel" aria-label={current.title}>
+      <div
+        className="showcase-stage"
+        id="workflow-panel"
+        role="tabpanel"
+        aria-labelledby={`workflow-tab-${stage.id}`}
+        tabIndex={0}
+      >
         <div className="showcase-stage-bar">
           <span className="showcase-stage-title">
-            <ActiveIcon size={15} strokeWidth={2} />
-            {current.barLabel}
+            <Icon size={14} aria-hidden="true" />
+            <span>
+              {stage.code}
+              {" // "}
+              {stage.title.toUpperCase()}
+            </span>
           </span>
-          <span className="showcase-badge">{current.statusText}</span>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem" }}>
+            {stage.sub}
+          </span>
         </div>
-        <div className="showcase-progress-line" aria-hidden="true">
-          <span style={{ width: `${((currentIndex + 1) / stages.length) * 100}%` }} />
+        <div className="showcase-progress-line">
+          <span style={{ width: `${pct}%` }} />
         </div>
-        <div className="showcase-stage-body" key={current.id}>
-          <div className="showcase-callout">
-            <div className="showcase-callout-label">{current.calloutLabel}</div>
-            <p className="showcase-callout-copy">{current.calloutText}</p>
-          </div>
-
-          {current.fields ? (
-            <div className="showcase-kv-grid">
-              {current.fields.map((field) => (
-                <div className="showcase-kv" key={field.label}>
-                  <span>{field.label}</span>
-                  <p>{field.value}</p>
-                </div>
-              ))}
-            </div>
-          ) : null}
-
-          {current.evidence ? (
-            <div className="showcase-evidence-list">
-              {current.evidence.map((item) => (
-                <div className="showcase-evidence-item" key={item.title}>
-                  <div>
-                    <strong>{item.title}</strong>
-                    <span>{item.source}</span>
-                  </div>
-                  <span className="showcase-badge">{item.badge}</span>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        {stage.visual}
       </div>
     </div>
   );

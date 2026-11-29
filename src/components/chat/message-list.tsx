@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, FileText, Scale } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, FileText, Scale } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { MessageContent } from "@/components/chat/message-content";
@@ -20,11 +20,15 @@ export function MessageList({
   intakeReady = false,
   assistantPending = false,
   workflow,
+  starterPrompts,
+  onStarterPrompt,
 }: {
   messages: ChatMessageView[];
   intakeReady?: boolean;
   assistantPending?: boolean;
   workflow?: ReactNode;
+  starterPrompts?: string[];
+  onStarterPrompt?: (prompt: string) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
@@ -40,8 +44,27 @@ export function MessageList({
         <div className="empty-chat-badge" aria-hidden="true">
           <Scale size={22} />
         </div>
+        <p className="empty-chat-kicker">Case intake</p>
         <p>Start with what happened.</p>
         <span>Share the situation in your own words. NyaayVaad will help organise the important details.</span>
+        {starterPrompts?.length ? (
+          <div className="starter-prompts">
+            <span className="starter-prompts-label">Or pick a starting point</span>
+            <div className="starter-prompt-grid" aria-label="Example starting points">
+              {starterPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className="starter-prompt"
+                  onClick={() => onStarterPrompt?.(prompt)}
+                >
+                  <span>{prompt}</span>
+                  <ArrowUpRight size={14} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }

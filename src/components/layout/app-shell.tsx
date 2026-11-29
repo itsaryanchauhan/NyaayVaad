@@ -21,7 +21,7 @@ export function AppShell({ children, name }: { children: ReactNode; name: string
             <NyaayVaadMark size={22} />
             <span>NyaayVaad</span>
           </Link>
-          <Link className="app-nav-link" href="/dashboard">
+          <Link className="app-nav-link is-active" href="/dashboard">
             Case files
           </Link>
         </div>
@@ -30,7 +30,7 @@ export function AppShell({ children, name }: { children: ReactNode; name: string
             <span className="account-avatar" aria-hidden="true">
               {initialsFor(name)}
             </span>
-            <span>{name}</span>
+            <span className="account-name">{name}</span>
           </div>
           <form action={logoutAction}>
             <button className="text-button" type="submit">

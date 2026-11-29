@@ -197,6 +197,7 @@ describe("CaseWorkspace", () => {
     );
 
     expect(screen.getByRole("button", { name: "Start legal research" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Case status: READY FOR RESEARCH" })).toHaveTextContent("READY FOR RESEARCH");
   });
 
   it("keeps the composer outside independently scrollable workspace regions", () => {
@@ -244,6 +245,36 @@ describe("CaseWorkspace", () => {
     );
 
     expect(screen.getByLabelText("Message")).toHaveAttribute("rows", "2");
+  });
+
+  it("offers starter prompts that fill the composer without sending", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
+    render(
+      <CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />,
+    );
+
+    const prompt = screen.getByRole("button", { name: /dismissed from my job without notice/i });
+    fireEvent.click(prompt);
+
+    expect(screen.getByLabelText("Message")).toHaveValue("I was dismissed from my job without notice.");
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+  });
+
+  it("exposes the case file as a collapsible region", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
+    render(
+      <CaseWorkspace
+        caseId="case-id"
+        initialMessages={[{ id: "message-1", role: "USER", content: "Test message", createdAt: "2026-09-26T00:00:00.000Z" }]}
+        initialProfile={profile}
+        initialStatus="INTAKE"
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: /case file/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
 
   it("prevents duplicate sends while a request is pending", async () => {

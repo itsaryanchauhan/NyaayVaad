@@ -19,6 +19,27 @@ export default function HomePage() {
 
         <LegalTicker />
 
+        <section className="stats-band" aria-label="System specifications">
+          <div className="stats-band-inner">
+            <div className="stats-cell">
+              <strong className="stats-cell-num">04</strong>
+              <span className="stats-cell-label">Persisted workflow stages</span>
+            </div>
+            <div className="stats-cell">
+              <strong className="stats-cell-num">384</strong>
+              <span className="stats-cell-label">BGE-small vector dimensions</span>
+            </div>
+            <div className="stats-cell">
+              <strong className="stats-cell-num">HASH</strong>
+              <span className="stats-cell-label">Explicit SHA-256 confirmation</span>
+            </div>
+            <div className="stats-cell">
+              <strong className="stats-cell-num">PASS</strong>
+              <span className="stats-cell-label">Independent claim verification</span>
+            </div>
+          </div>
+        </section>
+
         <section id="workflow" className="landing-section">
           <Reveal>
             <div className="bp-section-bar">
@@ -146,8 +167,9 @@ export default function HomePage() {
             <NyaayVaadMark size={20} />
             <span>NyaayVaad</span>
           </span>
-          <span className="mono" style={{ fontSize: "0.74rem" }}>
-            PRIVATE CASE WORKSPACE // RESEARCH ASSISTANCE &amp; VERIFIED CITATIONS ONLY
+          <span className="landing-footer-rule" aria-hidden="true" />
+          <span className="landing-footer-meta">
+            PRIVATE CASE WORKSPACE // RESEARCH ASSISTANCE, NOT LEGAL ADVICE
           </span>
         </div>
       </footer>
