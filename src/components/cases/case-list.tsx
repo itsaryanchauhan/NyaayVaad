@@ -21,6 +21,7 @@ export function CaseList({ cases }: { cases: CaseRecord[] }) {
         <div className="empty-chat-badge" aria-hidden="true">
           <FolderOpen size={20} />
         </div>
+        <p className="empty-cases-kicker">Matter index</p>
         <h2>No cases yet</h2>
         <p>Create your first case and describe the legal problem in your own words.</p>
       </div>
@@ -46,6 +47,7 @@ export function CaseList({ cases }: { cases: CaseRecord[] }) {
             <span
               className={`status-badge ${["READY_FOR_RESEARCH", "RESEARCH_COMPLETE", "REPORT_COMPLETE"].includes(item.status) ? "ready" : ""}`}
             >
+              <span className="chat-state-light" data-state={item.status} aria-hidden="true" />
               {statusLabels[item.status]}
             </span>
             <ArrowUpRight className="case-row-arrow" size={16} aria-hidden="true" />

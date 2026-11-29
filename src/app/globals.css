@@ -2063,6 +2063,18 @@ h2 {
   margin: 0 auto;
 }
 
+.empty-cases .empty-cases-kicker {
+  color: var(--registry-bright);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  max-width: none;
+  line-height: 1.4;
+  margin: 0 auto 0.45rem;
+}
+
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -3252,6 +3264,7 @@ h2 {
   background: var(--registry);
   border-color: var(--registry);
   color: #ffffff;
+  box-shadow: inset 0 -2px 0 var(--saffron-bright);
 }
 
 .report-layout {
