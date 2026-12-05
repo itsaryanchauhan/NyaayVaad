@@ -13,7 +13,7 @@ export default async function ForgotPasswordPage({
   return (
     <AuthShell
       asideTitle="Recover access to your saved matters."
-      asideBody="We will send a one-time PKCE reset link. Open the link in the same browser where you requested it."
+      asideBody="We will send a one-time password reset link. Open the link in the same browser where you requested it."
     >
       <h1>Reset your password</h1>
       <p>Enter the email you used for your account. We’ll request a secure reset link.</p>

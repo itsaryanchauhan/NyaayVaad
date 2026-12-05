@@ -203,4 +203,136 @@ export class PrismaVectorRepository implements VectorRepository {
       LIMIT ${input.topK}
     `;
   }
+
+  async retrievePublicCorpusHybrid(input: {
+    queryEmbedding: number[];
+    queryText: string;
+    topK: number;
+    kind?: "STATUTE";
+    semanticWeight?: number;
+    lexicalWeight?: number;
+  }): Promise<RetrievedEvidence[]> {
+    const embedding = vectorLiteral(input.queryEmbedding);
+    validateTopK(input.topK);
+
+    const semanticWeight = input.semanticWeight ?? 1.0;
+    const lexicalWeight = input.lexicalWeight ?? 1.0;
+    const rrfK = 60;
+
+    const statuteFilter = input.kind === "STATUTE"
+      ? `AND (d."court" IS NULL AND d."title" ~* '^Section[[:space:]]+[0-9]+[[:space:]]+in[[:space:]]')`
+      : "";
+
+    const query = `
+      WITH semantic_results AS (
+        SELECT
+          c."id" AS "chunkId",
+          d."id" AS "documentId",
+          c."content",
+          (1 - (c."embedding" <=> ${embedding}::vector))::double precision AS "semanticScore",
+          d."sourceProvider"::text AS "sourceProvider",
+          d."providerDocumentId",
+          d."canonicalUrl",
+          d."title",
+          d."court",
+          d."decisionDate",
+          d."citation",
+          d."caseNumber",
+          c."chunkIndex",
+          c."heading",
+          c."charStart",
+          c."charEnd",
+          c."paragraphStart",
+          c."paragraphEnd",
+          ROW_NUMBER() OVER (ORDER BY c."embedding" <=> ${embedding}::vector, c."id" ASC) AS semantic_rank
+        FROM "LegalDocumentChunk" c
+        INNER JOIN "LegalDocument" d ON d."id" = c."documentId"
+        WHERE d."visibility" = 'PUBLIC'::"LegalDocumentVisibility"
+          AND d."ingestionStatus" = 'INGESTED'::"LegalDocumentIngestionStatus"
+          ${statuteFilter}
+          AND c."active" = true
+          AND c."embedding" IS NOT NULL
+      ),
+      lexical_results AS (
+        SELECT
+          c."id" AS "chunkId",
+          d."id" AS "documentId",
+          c."content",
+          (1 - (c."embedding" <=> ${embedding}::vector))::double precision AS "semanticScore",
+          d."sourceProvider"::text AS "sourceProvider",
+          d."providerDocumentId",
+          d."canonicalUrl",
+          d."title",
+          d."court",
+          d."decisionDate",
+          d."citation",
+          d."caseNumber",
+          c."chunkIndex",
+          c."heading",
+          c."charStart",
+          c."charEnd",
+          c."paragraphStart",
+          c."paragraphEnd",
+          ts_rank_cd(to_tsvector('english', c."content"), plainto_tsquery('english', ${input.queryText})) AS lexical_score,
+          ROW_NUMBER() OVER (ORDER BY ts_rank_cd(to_tsvector('english', c."content"), plainto_tsquery('english', ${input.queryText})) DESC, c."id" ASC) AS lexical_rank
+        FROM "LegalDocumentChunk" c
+        INNER JOIN "LegalDocument" d ON d."id" = c."documentId"
+        WHERE d."visibility" = 'PUBLIC'::"LegalDocumentVisibility"
+          AND d."ingestionStatus" = 'INGESTED'::"LegalDocumentIngestionStatus"
+          ${statuteFilter}
+          AND c."active" = true
+          AND c."embedding" IS NOT NULL
+          AND to_tsvector('english', c."content") @@ plainto_tsquery('english', ${input.queryText})
+      ),
+      fused AS (
+        SELECT
+          COALESCE(s."chunkId", l."chunkId") AS "chunkId",
+          COALESCE(s."documentId", l."documentId") AS "documentId",
+          COALESCE(s."content", l."content") AS "content",
+          COALESCE(s."semanticScore", 0) AS "semanticScore",
+          COALESCE(s."sourceProvider", l."sourceProvider") AS "sourceProvider",
+          COALESCE(s."providerDocumentId", l."providerDocumentId") AS "providerDocumentId",
+          COALESCE(s."canonicalUrl", l."canonicalUrl") AS "canonicalUrl",
+          COALESCE(s."title", l."title") AS "title",
+          COALESCE(s."court", l."court") AS "court",
+          COALESCE(s."decisionDate", l."decisionDate") AS "decisionDate",
+          COALESCE(s."citation", l."citation") AS "citation",
+          COALESCE(s."caseNumber", l."caseNumber") AS "caseNumber",
+          COALESCE(s."chunkIndex", l."chunkIndex") AS "chunkIndex",
+          COALESCE(s."heading", l."heading") AS "heading",
+          COALESCE(s."charStart", l."charStart") AS "charStart",
+          COALESCE(s."charEnd", l."charEnd") AS "charEnd",
+          COALESCE(s."paragraphStart", l."paragraphStart") AS "paragraphStart",
+          COALESCE(s."paragraphEnd", l."paragraphEnd") AS "paragraphEnd",
+          (${semanticWeight} / (${rrfK} + COALESCE(s.semantic_rank, 0)) + ${lexicalWeight} / (${rrfK} + COALESCE(l.lexical_rank, 0))) AS fused_score
+        FROM semantic_results s
+        FULL OUTER JOIN lexical_results l ON s."chunkId" = l."chunkId"
+        ORDER BY fused_score DESC
+        LIMIT ${input.topK * 3}
+      )
+      SELECT
+        "chunkId",
+        "documentId",
+        "content",
+        "semanticScore",
+        "sourceProvider",
+        "providerDocumentId",
+        "canonicalUrl",
+        "title",
+        "court",
+        "decisionDate",
+        "citation",
+        "caseNumber",
+        "chunkIndex",
+        "heading",
+        "charStart",
+        "charEnd",
+        "paragraphStart",
+        "paragraphEnd"
+      FROM fused
+      LIMIT ${input.topK};
+    `;
+
+    return this.prisma.$queryRawUnsafe<RetrievedEvidence[]>(query);
+  }
 }

@@ -111,7 +111,10 @@ export async function signupAction(
     password,
     options: { emailRedirectTo: `${origin}/auth/callback?next=/onboarding` },
   });
-  if (error) return { error: "Unable to create your account. Try another email." };
+  if (error) {
+    if (["over_email_send_rate_limit", "over_request_rate_limit", "email_address_not_authorized", "email_address_invalid"].includes(error.code ?? "")) return emailError(error);
+    return { error: "Unable to create your account right now. Check your details and try again later." };
+  }
   if (!data.session) return { message: "If confirmation is needed, check your inbox and spam folder. If you already have an account, sign in or reset your password; signing up again may not send another email." };
   redirect("/onboarding");
 }

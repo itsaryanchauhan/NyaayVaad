@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CaseStatusValue, ResearchView } from "@/repositories/contracts";
 
@@ -26,6 +26,7 @@ interface ResearchPanelProps {
   initialResearch?: ResearchViewClient | null;
   onStatusChange(status: CaseStatusValue): void;
   onEvidenceAvailabilityChange?(available: boolean): void;
+  onChange?(view: ResearchViewClient | null): void;
   readOnly?: boolean;
 }
 
@@ -40,10 +41,16 @@ export function ResearchPanel({
   initialResearch = null,
   onStatusChange,
   onEvidenceAvailabilityChange,
+  onChange,
   readOnly = false,
 }: ResearchPanelProps) {
   const [localResearch, setResearch] = useState(initialResearch);
   const research = readOnly ? initialResearch : localResearch;
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -52,13 +59,15 @@ export function ResearchPanel({
     const body = (await response.json()) as ApiBody;
     if (!response.ok) throw new Error(body.error?.message ?? "Research status could not be loaded.");
     const next = (body.data as ResearchViewClient | null) ?? null;
+    if (!active.current) return;
     setResearch(next);
+    onChange?.(next);
     onEvidenceAvailabilityChange?.((next?.result?.evidenceCount ?? 0) > 0);
     const status = next?.job.status;
     if (status === "RUNNING") onStatusChange("RESEARCHING");
     if (status === "COMPLETED") onStatusChange("RESEARCH_COMPLETE");
     if (status === "FAILED") onStatusChange("RESEARCH_FAILED");
-  }, [caseId, onEvidenceAvailabilityChange, onStatusChange]);
+  }, [caseId, onChange, onEvidenceAvailabilityChange, onStatusChange]);
 
   useEffect(() => {
     if (readOnly || (research?.job.status !== "PENDING" && research?.job.status !== "RUNNING")) return;

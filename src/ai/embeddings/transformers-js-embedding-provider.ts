@@ -53,6 +53,12 @@ export class TransformersJsEmbeddingProvider implements EmbeddingProvider {
     return vector;
   }
 
+  async embedQueries(texts: string[]) {
+    if (texts.length === 0) return [];
+    const prefixed = texts.map(t => `${BGE_QUERY_PREFIX}${t.trim()}`);
+    return this.embed(prefixed);
+  }
+
   private async embed(texts: string[]) {
     if (texts.length === 0 || texts.some((text) => !text.trim())) {
       throw this.invalid();

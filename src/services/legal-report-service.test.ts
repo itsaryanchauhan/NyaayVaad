@@ -204,7 +204,7 @@ describe("LegalReportService", () => {
     ]);
     expect(parts.reports.complete).toHaveBeenCalledWith(expect.objectContaining({
       snapshotHash: "snapshot-hash",
-      promptVersion: "legal-report-v4",
+      promptVersion: "legal-report-v5",
       rendererVersion: "pdf-report-v1",
     }));
   });

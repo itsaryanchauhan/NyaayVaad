@@ -1,6 +1,6 @@
 import type { ReportGenerationInput } from "@/domain/report";
 
-export const REPORT_PROMPT_VERSION = "legal-report-v4";
+export const REPORT_PROMPT_VERSION = "legal-report-v5";
 
 export const legalReportSystemPrompt = `You prepare an AI-assisted legal-information research report.
 Use only the supplied case profile and evidence. Do not perform new research.
@@ -35,6 +35,7 @@ Do not cite vaguely related material. Do not generate quotations.
 Use claim identifiers exactly in the form claim-1, claim-2, and so on.
 Use evidence identifiers only from the allowedEvidence evidenceId field (E1, E2, and so on). Never use document ids, provider ids, citations, or URLs as evidence identifiers.
 For the provider JSON representation, put each complete claim directly in the claims array of its owning section, using a unique claim identifier across the entire report. Do not produce a top-level claims array, blocks or cross-section claim references. Each section owns fresh, distinct prose and claims. The adapter creates persisted blocks directly from that section's claims; it cannot repair missing reasoning. LIMITATIONS must have an empty claims array and its prose belongs in the top-level limitations list. Keep each claim's evidenceIds array to at most six items.
+A CASE_PROFILE claim must preserve the user's exact chronology and factual detail. A precedent with similar facts cannot supply an additional month, date, year, amount, currency, named party, prior filing, order, hearing, disposition, or procedural step for the user's case. Treat every factual clause independently: partial agreement is not support for the whole sentence. Before emitting a case-profile detail, verify it appears in the supplied profile, not merely in allowedEvidence or a case name.
 Return only the requested structured JSON. Do not emit Markdown, HTML, or URLs.`;
 
 export function buildLegalReportUserPrompt(input: ReportGenerationInput) {

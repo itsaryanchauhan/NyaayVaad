@@ -125,15 +125,18 @@ describe("CaseWorkspace", () => {
     }))));
     render(<CaseWorkspace caseId="case-id" initialMessages={[{ id: "original", role: "ASSISTANT", content: "Original conversation", createdAt: report.createdAt }]}
       initialProfile={profile} initialProfileHash="old-hash" initialStatus="REPORT_COMPLETE"
-      initialReport={{ caseStatus: "REPORT_COMPLETE", job: completedJob, latestReport: report, versions: [] }} />);
+      initialReport={{ caseStatus: "REPORT_COMPLETE", job: completedJob, latestReport: report, versions: [], corpusStats: null }} />);
+    fireEvent.click(screen.getByText("More report options"));
     expect(screen.getByRole("button", { name: "Generate a new version" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Conversation" }));
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "I also have an unpaid bonus." } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await screen.findByText("Let us review the added details.");
     expect(screen.getByText("Original conversation")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Generate a new version" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Final report" }));
     expect(screen.getByRole("link", { name: "Read report" })).toBeInTheDocument();
-    expect(screen.getByText(/Earlier report.*confirm the updated details/i)).toBeInTheDocument();
+    expect(screen.getByText(/case profile changed after this report/i)).toBeInTheDocument();
   });
 
   it("ignores an old research poll that finishes after new facts reopen intake", async () => {
@@ -160,10 +163,10 @@ describe("CaseWorkspace", () => {
       job: { ...job, status: "COMPLETED", stage: "COMPLETED" }, queries: [], result: null,
     } }))));
     expect(screen.queryByText("Research evidence is ready")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Case details" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Conversation" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("opens Legal research when the running research completes", async () => {
+  it("keeps the chosen view when background research completes", async () => {
     vi.useFakeTimers();
     const job = { id: "research-1", caseId: "case-id", userId: "user-1", status: "RUNNING" as const,
       attempts: 1, stage: "SEARCH" as const, errorCategory: null, errorMessage: null, leaseToken: null,
@@ -174,9 +177,9 @@ describe("CaseWorkspace", () => {
     }))));
     render(<CaseWorkspace caseId="case-id" initialMessages={[{ id: "a", role: "ASSISTANT", content: "Ready", createdAt: job.createdAt }]}
       initialProfile={profile} initialStatus="RESEARCHING" initialResearch={{ job, queries: [], result: null }} />);
-    expect(screen.getByRole("tab", { name: "Case details" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Conversation" })).toHaveAttribute("aria-selected", "true");
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
-    expect(screen.getByRole("tab", { name: "Legal research" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Conversation" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(screen.getByRole("tab", { name: "Case details" }));
     expect(screen.getByRole("tab", { name: "Case details" })).toHaveAttribute("aria-selected", "true");
   });
@@ -196,8 +199,9 @@ describe("CaseWorkspace", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Start legal research" })).toBeInTheDocument();
-    expect(screen.getByRole("status", { name: "Case status: READY FOR RESEARCH" })).toHaveTextContent("READY FOR RESEARCH");
+    fireEvent.click(screen.getByRole("tab", { name: "Legal research" }));
+    expect(screen.getByRole("button", { name: "Begin research" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Legal research" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("keeps the composer outside independently scrollable workspace regions", () => {
@@ -215,7 +219,7 @@ describe("CaseWorkspace", () => {
       />,
     );
     const messageList = container.querySelector<HTMLElement>(".message-list");
-    const sidebar = container.querySelector<HTMLElement>(".workspace-sidebar");
+    const sidebar = container.querySelector<HTMLElement>("#workspace-panel-details");
     const composer = container.querySelector<HTMLElement>(".composer");
 
     expect(messageList).not.toBeNull();
@@ -223,6 +227,25 @@ describe("CaseWorkspace", () => {
     expect(composer).not.toBeNull();
     expect(messageList).not.toContainElement(composer);
     expect(sidebar).not.toContainElement(composer);
+  });
+
+  it("shows a clear India-local timestamp for each conversation message", () => {
+    const { container } = render(
+      <CaseWorkspace
+        caseId="case-id"
+        initialMessages={[{
+          id: "message-1",
+          role: "USER",
+          content: "My employer withheld wages.",
+          createdAt: "2026-11-28T00:00:00.000Z",
+        }]}
+        initialProfile={profile}
+        initialStatus="INTAKE"
+      />,
+    );
+
+    expect(container.querySelector("time.message-time")).toHaveAttribute("dateTime", "2026-11-28T00:00:00.000Z");
+    expect(screen.getByText("28 Nov 2026 · 5:30 AM IST")).toBeInTheDocument();
   });
 
   it("defines desktop inner scrolling and resets the viewport constraint on mobile", () => {
@@ -260,21 +283,12 @@ describe("CaseWorkspace", () => {
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
   });
 
-  it("exposes the case file as a collapsible region", () => {
+  it("keeps progress available in a collapsed disclosure", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
-    render(
-      <CaseWorkspace
-        caseId="case-id"
-        initialMessages={[{ id: "message-1", role: "USER", content: "Test message", createdAt: "2026-09-26T00:00:00.000Z" }]}
-        initialProfile={profile}
-        initialStatus="INTAKE"
-      />,
-    );
-
-    const toggle = screen.getByRole("button", { name: /case file/i });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const { container } = render(<CaseWorkspace caseId="case-id" initialMessages={[]} initialProfile={profile} initialStatus="INTAKE" />);
+    const progress = container.querySelector("details.workspace-progress");
+    expect(progress).not.toHaveAttribute("open");
+    expect(progress?.querySelector("summary")).toHaveTextContent("Case progress");
   });
 
   it("prevents duplicate sends while a request is pending", async () => {
@@ -346,6 +360,7 @@ describe("CaseWorkspace", () => {
     expect(document.querySelector('[data-message-id="user-1"]')).not.toBeNull();
     expect(screen.getAllByText("I was dismissed yesterday.")).toHaveLength(1);
     expect(screen.getByText("Wrongful termination")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Case details" }));
     expect(screen.getByRole("heading", { name: "Initial details captured" })).toBeInTheDocument();
   });
 
@@ -381,7 +396,9 @@ describe("CaseWorkspace", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
-    expect(await screen.findByRole("button", { name: "Start legal research" })).toBeInTheDocument();
+    await screen.findByText("Understood.");
+    fireEvent.click(screen.getByRole("tab", { name: "Legal research" }));
+    expect(screen.getByRole("button", { name: "Begin research" })).toBeInTheDocument();
   });
 
   it("retains the authoritative persisted user message and offers assistant retry", async () => {

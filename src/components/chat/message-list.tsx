@@ -15,6 +15,19 @@ export interface ChatMessageView {
   attachments?: Array<{ id: string; originalName: string }>;
 }
 
+const MESSAGE_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatMessageTimestamp(timestamp: string): string {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return "Time unavailable";
+
+  const indiaTime = new Date(date.getTime() + 330 * 60 * 1000);
+  const hour = indiaTime.getUTCHours();
+  const hour12 = hour % 12 || 12;
+  const minutes = String(indiaTime.getUTCMinutes()).padStart(2, "0");
+  return `${String(indiaTime.getUTCDate()).padStart(2, "0")} ${MESSAGE_MONTHS[indiaTime.getUTCMonth()]} ${indiaTime.getUTCFullYear()} · ${hour12}:${minutes} ${hour < 12 ? "AM" : "PM"} IST`;
+}
+
 export function MessageList({
   messages,
   intakeReady = false,
@@ -85,7 +98,12 @@ export function MessageList({
           data-message-id={message.id}
           key={message.id}
         >
-          <p className="message-author">{message.role === "USER" ? "You" : "NyaayVaad"}</p>
+          <div className="message-meta">
+            <p className="message-author">{message.role === "USER" ? "You" : "NyaayVaad"}</p>
+            <time className="message-time" dateTime={Number.isNaN(Date.parse(message.createdAt)) ? undefined : message.createdAt}>
+              {formatMessageTimestamp(message.createdAt)}
+            </time>
+          </div>
           <MessageContent content={message.content} />
           {message.attachments?.length ? (
             <div className="message-attachments">

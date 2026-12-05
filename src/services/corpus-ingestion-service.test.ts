@@ -74,6 +74,7 @@ function harness(options: { malformedVectors?: boolean; failFirst?: boolean } = 
     dimensions: 384,
     embedDocuments,
     embedQuery: vi.fn(async () => vector),
+    embedQueries: vi.fn(async (texts) => texts.map(() => vector)),
   };
   const replaceChunks = vi.fn(async () => undefined);
   const vectors = { replaceChunks } as unknown as VectorRepository;

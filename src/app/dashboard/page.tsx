@@ -24,7 +24,7 @@ export default async function DashboardPage() {
     <AppShell name={profile.name}>
       <main className="dashboard-page">
         <div className="bp-section-bar" style={{ marginBottom: "1.25rem" }}>
-          <span className="bp-notch-tab">MATTER INDEX // PRIVATE LEDGER</span>
+          <span className="bp-notch-tab">Your private workspace</span>
           <span className="bp-bar-rule" aria-hidden="true" />
           <span className="bp-bar-code">{cases.length} RECORDS</span>
         </div>
@@ -32,7 +32,7 @@ export default async function DashboardPage() {
           <div>
             <p className="section-label">Your matters</p>
             <h1>Case files</h1>
-            <p>Each conversation, confirmed profile, and verified report is saved here.</p>
+            <p>Each conversation, confirmed profile, and research report is saved here.</p>
           </div>
           <CreateCaseForm />
         </div>
@@ -47,7 +47,7 @@ export default async function DashboardPage() {
               <strong>{researchReadyCount}</strong>
             </div>
             <div className="dashboard-stat-card">
-              <span>Verified reports</span>
+              <span>Completed reports</span>
               <strong>{completedReportsCount}</strong>
             </div>
           </div>

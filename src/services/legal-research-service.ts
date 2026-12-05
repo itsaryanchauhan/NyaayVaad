@@ -30,6 +30,9 @@ export interface LegalResearchConfig {
   chunkMaxChars: number;
   chunkOverlapChars: number;
   retrievalTopK: number;
+  useHybridRetrieval: boolean;
+  hybridSemanticWeight: number;
+  hybridLexicalWeight: number;
 }
 
 interface LegalResearchDependencies {
@@ -145,13 +148,50 @@ export class LegalResearchService {
       this.dependencies.config.retrievalTopK * 4,
     ));
     const pools: RetrievedEvidence[][] = [];
-    for (const { query } of plan.queries) {
-      const queryEmbedding = await this.dependencies.embeddings.embedQuery(query);
-      const general = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: poolLimit });
+    const useHybrid = this.dependencies.config.useHybridRetrieval ?? false;
+    const semanticWeight = this.dependencies.config.hybridSemanticWeight ?? 1.0;
+    const lexicalWeight = this.dependencies.config.hybridLexicalWeight ?? 1.0;
+
+    // Batch all query embeddings for better performance
+    const queryTexts = plan.queries.map(({ query }) => query);
+    const queryEmbeddings = await this.dependencies.embeddings.embedQueries(queryTexts);
+
+    for (let i = 0; i < plan.queries.length; i++) {
+      const query = queryTexts[i];
+      const queryEmbedding = queryEmbeddings[i];
+      if (!queryEmbedding || !query) {
+        throw new AppError("EMBEDDING_INVALID", "Query embedding or text was not returned.", 502, true);
+      }
+
+      let general: RetrievedEvidence[];
+      if (useHybrid && typeof this.dependencies.vectors.retrievePublicCorpusHybrid === "function") {
+        general = await this.dependencies.vectors.retrievePublicCorpusHybrid({
+          queryEmbedding,
+          queryText: query,
+          topK: poolLimit,
+          semanticWeight,
+          lexicalWeight,
+        });
+      } else {
+        general = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: poolLimit });
+      }
       pools.push(general);
+
       // Search primary statutory text separately: short provisions otherwise lose
       // against factually similar judgment introductions in the shared vector pool.
-      const statutory = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: 3, kind: "STATUTE" });
+      let statutory: RetrievedEvidence[];
+      if (useHybrid && typeof this.dependencies.vectors.retrievePublicCorpusHybrid === "function") {
+        statutory = await this.dependencies.vectors.retrievePublicCorpusHybrid({
+          queryEmbedding,
+          queryText: query,
+          topK: 3,
+          kind: "STATUTE",
+          semanticWeight,
+          lexicalWeight,
+        });
+      } else {
+        statutory = await this.dependencies.vectors.retrievePublicCorpus({ queryEmbedding, topK: 3, kind: "STATUTE" });
+      }
       pools.push(statutory.filter(item => item.semanticScore >= (general[0]?.semanticScore ?? item.semanticScore) - .15));
       await this.requireLease(claim, "RETRIEVAL");
     }

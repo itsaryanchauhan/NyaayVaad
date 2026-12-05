@@ -11,7 +11,7 @@ const profile = {
   facts: "Fixed rent agreement", factsConfidence: .9, desiredOutcome: "Compensation",
   desiredOutcomeConfidence: .9, completenessScore: .9,
 };
-const report: ReportViewClient = { caseStatus: "READY_FOR_RESEARCH", job: null, latestReport: null, versions: [] };
+const report: ReportViewClient = { caseStatus: "READY_FOR_RESEARCH", job: null, latestReport: null, versions: [], corpusStats: null };
 
 afterEach(cleanup);
 

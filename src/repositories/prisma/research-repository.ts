@@ -399,7 +399,7 @@ export class PrismaResearchRepository implements ResearchRepository {
                   document: { caseLinks: { some: { caseId } } },
                 },
               },
-              include: { chunk: { include: { document: true } } },
+              select: { semanticScore: true, chunk: { select: { document: { select: { id: true, title: true, citation: true, court: true, decisionDate: true, canonicalUrl: true, sourceProvider: true, providerDocumentId: true } } } } },
             },
           },
         },
@@ -429,7 +429,14 @@ export class PrismaResearchRepository implements ResearchRepository {
       }
     }
     return {
-      job,
+      job: {
+        id: job.id, caseId: job.caseId, userId: job.userId,
+        status: job.status, attempts: job.attempts, stage: job.stage,
+        errorCategory: job.errorCategory, errorMessage: job.errorMessage,
+        leaseToken: job.leaseToken, leaseExpiresAt: job.leaseExpiresAt,
+        startedAt: job.startedAt, completedAt: job.completedAt,
+        createdAt: job.createdAt, updatedAt: job.updatedAt,
+      },
       queries: job.attemptHistory[0]?.queries ?? [],
       result: result
         ? {

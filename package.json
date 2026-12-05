@@ -14,10 +14,15 @@
     "lint": "eslint . --max-warnings=0",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:integration": "RUN_DATABASE_INTEGRATION=1 RUN_RLS_INTEGRATION=1 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nyaayvaad_test vitest run **/*.integration.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
-    "corpus:ingest": "tsx scripts/ingest-corpus.ts"
+    "corpus:ingest": "tsx scripts/ingest-corpus.ts",
+    "benchmark:retrieval": "tsx scripts/retrieval-benchmark.ts",
+    "audit:corpus": "tsx scripts/corpus-audit.ts",
+    "evaluate:reports": "tsx scripts/report-evaluation.ts",
+    "corpus:expand-api": "tsx scripts/corpus-expand-api.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",

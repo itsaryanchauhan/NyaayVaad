@@ -168,6 +168,7 @@ function createFixture(options: {
     dimensions: 384,
     embedDocuments: vi.fn(async (texts) => texts.map(() => vector)),
     embedQuery: vi.fn(async () => vector),
+    embedQueries: vi.fn(async (texts) => texts.map(() => vector)),
   };
   const evidence: RetrievedEvidence = {
     chunkId: "10000000-0000-4000-8000-000000000008",
@@ -193,6 +194,7 @@ function createFixture(options: {
     replaceChunks: vi.fn(async () => undefined),
     retrieveForCase: vi.fn(async () => [evidence]),
     retrievePublicCorpus: vi.fn(async (input: Parameters<VectorRepository["retrievePublicCorpus"]>[0]) => { void input; return options.corpusEvidence ?? [evidence]; }),
+    retrievePublicCorpusHybrid: vi.fn(async (input: Parameters<VectorRepository["retrievePublicCorpusHybrid"]>[0]) => { void input; return options.corpusEvidence ?? [evidence]; }),
   } satisfies VectorRepository;
   const service = new LegalResearchService({
     jobs: jobService,
@@ -212,6 +214,9 @@ function createFixture(options: {
       chunkMaxChars: 1_800,
       chunkOverlapChars: 200,
       retrievalTopK: 12,
+      useHybridRetrieval: false,
+      hybridSemanticWeight: 1.0,
+      hybridLexicalWeight: 1.0,
     },
     now: () => now,
   });
@@ -315,10 +320,10 @@ describe("LegalResearchService", () => {
     expect(fixture.recordQueries).toHaveBeenCalledOnce();
     expect(fixture.provider.search).not.toHaveBeenCalled();
     expect(fixture.provider.fetchDocument).not.toHaveBeenCalled();
-    expect(fixture.embeddings.embedQuery).toHaveBeenCalledTimes(plan.queries.length);
-    for (const query of plan.queries) {
-      expect(fixture.embeddings.embedQuery).toHaveBeenCalledWith(expect.stringContaining(query.query));
-    }
+    expect(fixture.embeddings.embedQueries).toHaveBeenCalledOnce();
+    expect(fixture.embeddings.embedQueries).toHaveBeenCalledWith(
+      expect.arrayContaining(plan.queries.map(q => expect.stringContaining(q.query)))
+    );
     expect(fixture.vectors.retrievePublicCorpus).toHaveBeenCalledTimes(plan.queries.length * 2);
     expect(fixture.legalDocuments.linkCorpusSelection).toHaveBeenCalledWith({
       claim,

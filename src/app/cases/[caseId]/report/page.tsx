@@ -2,6 +2,8 @@ import { ArrowLeft, Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { CitationLink } from "@/components/reports/citation-link";
+import { ReportLimitations, ReportSourceSelectionRationale } from "@/components/reports/report-limitations";
 import { AppShell } from "@/components/layout/app-shell";
 import { caseIdSchema } from "@/domain/cases";
 import { AppError } from "@/domain/errors";
@@ -38,6 +40,9 @@ export default async function ReportPage({
   const report = view.latestReport;
   if (!report) notFound();
 
+  const supersededVersion = view.versions.find(
+    (version) => !report.isCurrent && version.isCurrent && version.id !== report.id,
+  );
   const citations = buildCitationPresentation(report);
   const claimCitations = citations.citationNumbersByClaim;
 
@@ -64,9 +69,19 @@ export default async function ReportPage({
           </a>
         </header>
 
+        {supersededVersion ? (
+          <p className="report-superseded" role="status">
+            This report has been superseded by version {supersededVersion.version}. It is retained for comparison and may not reflect the latest research.{" "}
+            <Link href={`/cases/${parsedCaseId.data}/report?reportId=${supersededVersion.id}`}>
+              Open the current report
+            </Link>
+            .
+          </p>
+        ) : null}
+
         {report.stale ? (
           <p className="report-stale" role="status">
-            The case profile changed after this report was generated. This version remains tied to its original research evidence.
+            The case profile changed after this report was generated. Return to the case to refresh the research and generate an updated report. This version retains its original evidence.
           </p>
         ) : null}
 
@@ -83,6 +98,10 @@ export default async function ReportPage({
             ))}
           </nav>
         ) : null}
+
+        <ReportLimitations report={report} corpusStats={view.corpusStats} />
+
+        <ReportSourceSelectionRationale report={report} />
 
         <div className="report-layout">
           <aside className="report-outline" aria-label="Report outline">
@@ -109,9 +128,7 @@ export default async function ReportPage({
                     <>
                       {block.text}
                       {numbers.map((number) => (
-                        <a key={number} className="citation-marker" href={`#source-${number}`}>
-                          [{number}]
-                        </a>
+                        <CitationLink key={number} number={number} />
                       ))}
                     </>
                   );
