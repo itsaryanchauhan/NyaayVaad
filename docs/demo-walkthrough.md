@@ -1,11 +1,11 @@
 # NyaayVaad v2 demo walkthrough
 
-Production: [nyaayvaad-v2.vercel.app](https://nyaayvaad-v2.vercel.app). Local: [localhost:3000](http://localhost:3000).
+Production: [trynyaayvaad.vercel.app](https://trynyaayvaad.vercel.app). Local: [localhost:3000](http://localhost:3000).
 
 ## Current demo runs after research/report corrections
 
-- [Commercial possession case](https://nyaayvaad-v2.vercel.app/cases/d2203ec3-ae8f-42f4-a7e1-ce3ec6e1461f): mirrors the current fictional case, including the November 2026 notice and missing rent/service details.
-- [Further-investigation case](https://nyaayvaad-v2.vercel.app/cases/a37c05ff-6091-430a-97cd-7e3e40045a34): historical theft/untraced-report scenario.
+- [Commercial possession case](https://trynyaayvaad.vercel.app/cases/d2203ec3-ae8f-42f4-a7e1-ce3ec6e1461f): mirrors the current fictional case, including the November 2026 notice and missing rent/service details.
+- [Further-investigation case](https://trynyaayvaad.vercel.app/cases/a37c05ff-6091-430a-97cd-7e3e40045a34): historical theft/untraced-report scenario.
 
 These cases were created through actual AI intake, confirmed, then researched using individual generated queries and local BGE/PostgreSQL retrieval. Gemini generated and checked the reports; no report prose was seeded. The earlier case/report links below are historical validation runs and remain available.
 
@@ -15,7 +15,7 @@ These are fictional historical scenarios. The shared corpus contains 69 public j
 
 ### Delhi commercial tenancy
 
-[Open the saved tenancy demo](https://nyaayvaad-v2.vercel.app/cases/baf04dad-b28a-4e67-a153-b944d6a2e263).
+[Open the saved tenancy demo](https://trynyaayvaad.vercel.app/cases/baf04dad-b28a-4e67-a153-b944d6a2e263).
 
 > This is a fictional historical scenario for a software demonstration. I own a small commercial office in New Delhi. A company took it on an unregistered five-year lease in November 2008 at a monthly rent of Rs 8,000. The lease expired on 31 October 2013. No fresh registered lease was signed, but the company stayed and I accepted monthly payments for several months. I sent a written termination notice in January 2014, which the company acknowledged. It now refuses to vacate and says the renewal clause automatically gave it another five years. I have the original agreement, rent receipts, notice, and acknowledgment. I want research on the lease-renewal dispute and lawful recovery of possession; no proceedings have been filed. Please review these facts with me before starting research.
 
@@ -23,7 +23,7 @@ Relevant corpus sources: [Ishpinder Kochhar](https://indiankanoon.org/doc/453079
 
 ### Delhi theft investigation
 
-[Open the saved theft demo](https://nyaayvaad-v2.vercel.app/cases/d19d53a2-d884-4e48-9839-4131b0cd8354).
+[Open the saved theft demo](https://trynyaayvaad.vercel.app/cases/d19d53a2-d884-4e48-9839-4131b0cd8354).
 
 > This is a fictional historical scenario for a software demonstration. I live in Delhi. In 2013 someone stole the stereo from my parked car. The police registered an FIR, later filed an untraced report, and the Magistrate accepted it. In March 2015 my newly installed CCTV recorded two neighbours damaging the camera. The footage shows the camera damage but does not show who stole the stereo in 2013. I gave the footage and a written complaint to the local police and asked them to reopen the old theft investigation, but no further action has been communicated. I have copies of the FIR, untraced report, acceptance order, new complaint acknowledgment, and footage. My desired outcome is a source-cited research report on the requirements for further investigation after an accepted untraced report, the relevance of the later footage to the earlier theft, and the distinction between the two incidents. Review these facts before starting research.
 
@@ -61,8 +61,8 @@ Both production workflows completed. The theft report is version 1 with 8 indepe
 
 ## Direct saved reports
 
-- [Tenancy report, current version 2](https://nyaayvaad-v2.vercel.app/cases/baf04dad-b28a-4e67-a153-b944d6a2e263/report)
-- [Theft investigation report, version 1](https://nyaayvaad-v2.vercel.app/cases/d19d53a2-d884-4e48-9839-4131b0cd8354/report)
+- [Tenancy report, current version 2](https://trynyaayvaad.vercel.app/cases/baf04dad-b28a-4e67-a153-b944d6a2e263/report)
+- [Theft investigation report, version 1](https://trynyaayvaad.vercel.app/cases/d19d53a2-d884-4e48-9839-4131b0cd8354/report)
 
 These links require the demo owner's sign-in. They do not make any account's case records public.
 
