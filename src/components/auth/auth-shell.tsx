@@ -30,7 +30,7 @@ export function AuthShell({
           <p>{asideBody}</p>
         </div>
         <div className="auth-aside-notes">
-          <span>OWNER-SCOPED AUTH // SUPABASE SESSION</span>
+          <span>Your saved cases · Your account</span>
           <span>Research assistance only — not a substitute for legal representation.</span>
         </div>
       </aside>
@@ -42,7 +42,7 @@ export function AuthShell({
               <NyaayVaadMark size={22} />
               <span>NyaayVaad</span>
             </Link>
-            <span className="mono auth-card-code">SYS // AUTH</span>
+            <span className="mono auth-card-code">Private workspace</span>
           </div>
           {children}
         </section>

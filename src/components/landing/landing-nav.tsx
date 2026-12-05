@@ -9,10 +9,10 @@ import { NyaayVaadMark } from "@/components/brand/nyaayvaad-mark";
 const navItems = [
   { href: "#workflow", code: "01", label: "Workflow" },
   { href: "#verification", code: "02", label: "Verification" },
-  { href: "#architecture", code: "03", label: "Architecture" },
+  { href: "#architecture", code: "03", label: "Get started" },
 ];
 
-export function LandingNav() {
+export function LandingNav({ signedIn = false }: { signedIn?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [activeHref, setActiveHref] = useState<string>("#workflow");
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -58,11 +58,9 @@ export function LandingNav() {
           </nav>
 
           <div className="bp-nav-actions">
-            <Link className="bp-nav-signin" href="/login">
-              Sign in
-            </Link>
-            <Link className="bp-nav-cta" href="/signup" aria-label="Create an account">
-              <span>Create an account</span>
+            {!signedIn && <Link className="bp-nav-signin" href="/login">Sign in</Link>}
+            <Link className="bp-nav-cta" href={signedIn ? "/dashboard" : "/signup"} aria-label={signedIn ? "Open workspace" : "Create an account"}>
+              <span>{signedIn ? "Open workspace" : "Create an account"}</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
             <button
@@ -95,11 +93,9 @@ export function LandingNav() {
             </a>
           ))}
           <div className="bp-nav-drawer-actions">
-            <Link href="/login" onClick={() => setMobileOpen(false)}>
-              Sign in
-            </Link>
-            <Link className="bp-nav-cta" href="/signup" onClick={() => setMobileOpen(false)}>
-              <span>Create an account</span>
+            {!signedIn && <Link href="/login" onClick={() => setMobileOpen(false)}>Sign in</Link>}
+            <Link className="bp-nav-cta" href={signedIn ? "/dashboard" : "/signup"} onClick={() => setMobileOpen(false)}>
+              <span>{signedIn ? "Open workspace" : "Create an account"}</span>
               <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
           </div>

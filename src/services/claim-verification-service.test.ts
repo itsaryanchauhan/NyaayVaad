@@ -77,6 +77,65 @@ const profile = {
 };
 
 describe("ClaimVerificationService", () => {
+  it.each(["March and April", "march and april"])("rejects imported months even when the semantic verifier accepts them: %s", async (months) => {
+    const verifier = provider({ status: "SUPPORTED", reason: "March supports it.", supportingEvidenceIds: [] });
+    const result = await new ClaimVerificationService(verifier).verify({
+      report: report({ basis: "CASE_PROFILE", evidenceIds: [], profileFields: ["facts"], text: `The user reports camera damage in ${months} 2015.` }),
+      caseProfile: { ...profile, facts: "CCTV recorded camera damage in March 2015." }, evidence,
+    });
+    expect(result.allSupported).toBe(false);
+    expect(result.results[0]?.reason).toMatch(/month/i);
+    expect(verifier.verify).not.toHaveBeenCalled();
+  });
+
+  it.each(["The event happened in Mar. 2015.", "The event happened in March 2015.", "The user may have footage from March 2015."])("retains supported month aliases: %s", async (text) => {
+    const verifier = provider({ status: "SUPPORTED", reason: "Profile supports it.", supportingEvidenceIds: [] });
+    const result = await new ClaimVerificationService(verifier).verify({ report: report({ basis: "CASE_PROFILE", evidenceIds: [], profileFields: ["facts"], text }), caseProfile: {...profile, facts:"Camera damage in March 2015."}, evidence });
+    expect(result.allSupported).toBe(true);
+  });
+
+  it("allows a month expanded from a numeric profile date", async () => {
+    const verifier = provider({ status: "SUPPORTED", reason: "Profile supports it.", supportingEvidenceIds: [] });
+    const result = await new ClaimVerificationService(verifier).verify({ report: report({ basis: "CASE_PROFILE", evidenceIds: [], profileFields: ["facts"], text: "The event happened in March 2015." }), caseProfile: {...profile, facts:"Camera damage on 2015-03-12."}, evidence });
+    expect(result.allSupported).toBe(true);
+  });
+
+  it.each([
+    ["The user paid ₹20,000 in 2016.", "The user paid ₹20,000 in March 2015.", /number/i],
+    ["The user paid $20,000.", "The user paid ₹20,000.", /currency/i],
+    ["The company named Acme Limited issued notice.", "The company named Beta Limited issued notice.", /named person or party/i],
+    ["The company named Acme Limited filed an eviction proceeding in 2024.", "Acme Limited gave notice in 2024.", /procedural event/i],
+  ])("rejects invented amounts, currencies, or named parties: %s vs %s", async (text, facts, reason) => {
+    const verifier = provider({ status: "SUPPORTED", reason: "The precedent supports it.", supportingEvidenceIds: [] });
+    const result = await new ClaimVerificationService(verifier).verify({
+      report: report({ basis: "CASE_PROFILE", evidenceIds: [], profileFields: ["facts"], text }),
+      caseProfile: { ...profile, facts },
+      evidence,
+    });
+    expect(result.allSupported).toBe(false);
+    expect(result.results[0]?.reason).toMatch(reason);
+    expect(verifier.verify).not.toHaveBeenCalled();
+  });
+
+  it("allows profile-supported dates, normalized amounts, and named parties", async () => {
+    const verifier = provider({ status: "SUPPORTED", reason: "Profile supports it.", supportingEvidenceIds: [] });
+    const result = await new ClaimVerificationService(verifier).verify({
+      report: report({
+        basis: "CASE_PROFILE",
+        evidenceIds: [],
+        profileFields: ["facts"],
+        text: "The user reports that Acme Limited paid ₹20,000 on March 12, 2015.",
+      }),
+      caseProfile: {
+        ...profile,
+        facts: "Acme Limited paid Rs. 20,000 on 12/03/2015.",
+      },
+      evidence,
+    });
+    expect(result.allSupported).toBe(true);
+    expect(verifier.verify).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts a semantically supported claim with an allowed source", async () => {
     const verifier = provider({
       status: "SUPPORTED",

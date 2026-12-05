@@ -131,8 +131,12 @@ export class GeminiClient {
         );
       }
 
-      if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
-        await this.wait(await retryDelay(response, response.status === 429 ? 30_000 : 250 * 2 ** attempt));
+      // A quarter-second retry is too short for a temporary upstream outage.
+      // Keep rate-limit/network behavior unchanged and let explicit overrides
+      // control the budget; the shared report deadline still bounds every wait.
+      const httpRetries = this.config.maxRetries ?? (response.status >= 500 ? 2 : 1);
+      if ((response.status === 429 || response.status >= 500) && attempt < httpRetries) {
+        await this.wait(await retryDelay(response, response.status === 429 ? 30_000 : 2_000 * 2 ** attempt));
         continue;
       }
       if (response.status === 429) {
@@ -152,7 +156,9 @@ export class GeminiClient {
       if (!response.ok) {
         throw new AppError(
           response.status >= 500 ? "PROVIDER_UNAVAILABLE" : "PROVIDER_FAILURE",
-          "The report provider could not complete the request.",
+          response.status >= 500
+            ? "The report service is temporarily unavailable. Your case details and research are saved. Please retry in a moment."
+            : "The report provider could not complete the request.",
           502,
           response.status >= 500,
         );

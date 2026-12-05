@@ -1,5 +1,7 @@
 import {
   CaseStatus,
+  LegalDocumentIngestionStatus,
+  LegalDocumentVisibility,
   ReportAttemptStatus,
   ReportBlockKind,
   ReportClaimBasis,
@@ -517,9 +519,27 @@ export class PrismaReportRepository implements ReportRepository {
     });
     if (!ownedCase) return null;
     const selectedId = reportId ?? ownedCase.reports.find((report) => report.isCurrent)?.id;
-    const latestReport = selectedId
-      ? await this.getReportOwned(userId, caseId, selectedId)
-      : null;
+    // Independent reads run together; only fetch report metadata after ownership is established.
+    const [latestReport, docCount, chunkCount] = await Promise.all([
+      selectedId ? this.getReportOwned(userId, caseId, selectedId) : Promise.resolve(null),
+      this.prisma.legalDocument.count({
+        where: {
+          visibility: LegalDocumentVisibility.PUBLIC,
+          ingestionStatus: LegalDocumentIngestionStatus.INGESTED,
+        },
+      }),
+      this.prisma.$queryRaw<Array<{ count: bigint }>>`
+        SELECT COUNT(*) as count
+        FROM "LegalDocumentChunk" c
+        INNER JOIN "LegalDocument" d ON d."id" = c."documentId"
+        WHERE c."active" = true
+          AND c."embedding" IS NOT NULL
+          AND d."visibility" = ${LegalDocumentVisibility.PUBLIC}::"LegalDocumentVisibility"
+          AND d."ingestionStatus" = ${LegalDocumentIngestionStatus.INGESTED}::"LegalDocumentIngestionStatus"
+      `,
+    ]);
+    const chunkCountValue = Number(chunkCount[0]?.count ?? 0);
+
     return {
       caseStatus: ownedCase.status,
       job: ["INTAKE", "READY_FOR_RESEARCH", "RESEARCHING", "RESEARCH_COMPLETE"].includes(ownedCase.status) &&
@@ -527,6 +547,7 @@ export class PrismaReportRepository implements ReportRepository {
         ? null : ownedCase.reportJob,
       latestReport,
       versions: ownedCase.reports,
+      corpusStats: { totalDocuments: docCount, activeChunks: chunkCountValue },
     };
   }
 
@@ -556,7 +577,7 @@ export class PrismaReportRepository implements ReportRepository {
                 attemptEvidence: {
                   include: {
                     researchEvidence: {
-                      include: { chunk: { include: { document: true } } },
+                      include: { chunk: { select: { content: true, document: { select: { id: true, sourceProvider: true, providerDocumentId: true, title: true, court: true, decisionDate: true, citation: true, canonicalUrl: true } } } } },
                     },
                   },
                 },

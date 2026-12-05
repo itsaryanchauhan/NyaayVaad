@@ -19,6 +19,7 @@ describe("ReportPanel", () => {
           job: null,
           latestReport: null,
           versions: [],
+          corpusStats: null,
         }}
         onStatusChange={vi.fn()}
       />,
@@ -45,6 +46,7 @@ describe("ReportPanel", () => {
           },
           latestReport: null,
           versions: [],
+          corpusStats: null,
         }}
         onStatusChange={vi.fn()}
       />,

@@ -109,6 +109,9 @@ export function createServices() {
       chunkMaxChars: environment.LEGAL_CHUNK_MAX_CHARS,
       chunkOverlapChars: environment.LEGAL_CHUNK_OVERLAP_CHARS,
       retrievalTopK: environment.RETRIEVAL_TOP_K,
+      useHybridRetrieval: environment.RETRIEVAL_USE_HYBRID,
+      hybridSemanticWeight: environment.RETRIEVAL_HYBRID_SEMANTIC_WEIGHT,
+      hybridLexicalWeight: environment.RETRIEVAL_HYBRID_LEXICAL_WEIGHT,
     },
   });
   const reportRepository = new PrismaReportRepository();

@@ -76,6 +76,16 @@ describe("account recovery", () => {
     expect(result.error).toMatch(/confirm/i);
   });
 
+  it.each([
+    ["over_email_send_rate_limit", /wait/i],
+    ["email_address_not_authorized", /contact the app owner/i],
+  ])("explains signup delivery failures for %s", async (code, expected) => {
+    auth.signUp.mockResolvedValue({ data: { session: null }, error: { code, message: "private provider details" } });
+    const result = await signupAction({}, form({ email: "person@example.com", password: "password" }));
+    expect(result.error).toMatch(expected);
+    expect(result.error).not.toContain("private provider details");
+  });
+
   it("does not claim that duplicate signup definitely sent an email", async () => {
     auth.signUp.mockResolvedValue({ data: { session: null }, error: null });
     const result = await signupAction({}, form({ email: "person@example.com", password: "password" }));

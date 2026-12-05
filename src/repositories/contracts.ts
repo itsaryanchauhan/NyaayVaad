@@ -359,6 +359,14 @@ export interface VectorRepository {
     topK: number;
     kind?: "STATUTE";
   }): Promise<RetrievedEvidence[]>;
+  retrievePublicCorpusHybrid(input: {
+    queryEmbedding: number[];
+    queryText: string;
+    topK: number;
+    kind?: "STATUTE";
+    semanticWeight?: number;
+    lexicalWeight?: number;
+  }): Promise<RetrievedEvidence[]>;
 }
 
 export type ReportJobStatusValue = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
@@ -473,6 +481,7 @@ export interface ReportView {
   job: ReportJobRecord | null;
   latestReport: LegalReportView | null;
   versions: Array<{ id: string; version: number; createdAt: Date; isCurrent: boolean }>;
+  corpusStats: { totalDocuments: number; activeChunks: number } | null;
 }
 
 export interface ReportRepository {

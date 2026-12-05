@@ -318,6 +318,7 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
         dimensions: 384,
         embedDocuments: async (texts) => texts.map(() => unit(0)),
         embedQuery: async () => unit(10),
+        embedQueries: async (texts) => texts.map(() => unit(10)),
       },
       vectors,
       config: {
@@ -329,6 +330,9 @@ describe.skipIf(!enabled)("Milestone 2 PostgreSQL + pgvector integration", () =>
         chunkMaxChars: 1_800,
         chunkOverlapChars: 200,
         retrievalTopK: 1,
+        useHybridRetrieval: false,
+        hybridSemanticWeight: 1.0,
+        hybridLexicalWeight: 1.0,
       },
       logger: { info() {}, error() {} },
     });

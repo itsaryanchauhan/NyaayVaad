@@ -23,6 +23,9 @@ export function IntakeReviewCard({
         <div><dt>Key facts</dt><dd>{profile.facts}</dd></div>
         <div><dt>Desired outcome</dt><dd>{profile.desiredOutcome}</dd></div>
       </dl>
+      <p className="review-caveat">
+        Check names, dates, amounts, notices and earlier court steps. If any detail is unknown, say so rather than guessing.
+      </p>
       <p>Confirm below, or send a correction in the chat.</p>
       <button className="primary-button" type="button" disabled={pending} onClick={() => onConfirm(profileHash)}>
         {pending ? "Confirming…" : "Confirm these details"}

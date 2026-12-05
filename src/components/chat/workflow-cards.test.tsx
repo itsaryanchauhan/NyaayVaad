@@ -19,6 +19,7 @@ describe("chat workflow cards", () => {
   it("confirms exactly the displayed profile hash", () => {
     const onConfirm = vi.fn();
     render(<IntakeReviewCard profile={profile} profileHash={"a".repeat(64)} pending={false} onConfirm={onConfirm} />);
+    expect(screen.getByText(/If any detail is unknown, say so rather than guessing/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm these details" }));
     expect(onConfirm).toHaveBeenCalledWith("a".repeat(64));
   });
@@ -84,6 +85,7 @@ describe("chat workflow cards", () => {
         },
         latestReport: null,
         versions: [],
+        corpusStats: null,
       }}
       onChange={() => undefined}
       onStatusChange={() => undefined}

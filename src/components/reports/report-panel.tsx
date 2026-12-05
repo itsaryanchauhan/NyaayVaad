@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { humanReportStage } from "@/components/reports/report-stage";
 import type { CaseStatusValue, ReportView } from "@/repositories/contracts";
@@ -16,6 +16,7 @@ export type ReportViewClient = Omit<ReportView, "job" | "latestReport" | "versio
   };
   latestReport: null | Omit<NonNullable<ReportView["latestReport"]>, "createdAt"> & { createdAt: string };
   versions: Array<Omit<ReportView["versions"][number], "createdAt"> & { createdAt: string }>;
+  corpusStats: ReportView["corpusStats"];
 };
 
 interface ReportPanelProps {
@@ -24,6 +25,7 @@ interface ReportPanelProps {
   hasResearchEvidence: boolean;
   initialReport: ReportViewClient;
   onStatusChange(status: CaseStatusValue): void;
+  onChange?(view: ReportViewClient): void;
   readOnly?: boolean;
 }
 
@@ -38,10 +40,16 @@ export function ReportPanel({
   hasResearchEvidence,
   initialReport,
   onStatusChange,
+  onChange,
   readOnly = false,
 }: ReportPanelProps) {
   const [localView, setView] = useState(initialReport);
   const view = readOnly ? initialReport : localView;
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [expiredLease, setExpiredLease] = useState<string | null>(null);
@@ -51,11 +59,13 @@ export function ReportPanel({
     const body = (await response.json()) as ApiBody;
     if (!response.ok || !body.data) throw new Error(body.error?.message ?? "Report status could not be loaded.");
     const next = body.data as ReportViewClient;
+    if (!active.current) return;
     setView(next);
+    onChange?.(next);
     if (next.job?.status === "RUNNING") onStatusChange("GENERATING_REPORT");
     if (next.job?.status === "COMPLETED") onStatusChange("REPORT_COMPLETE");
     if (next.job?.status === "FAILED") onStatusChange("REPORT_FAILED");
-  }, [caseId, onStatusChange]);
+  }, [caseId, onChange, onStatusChange]);
 
   useEffect(() => {
     if (readOnly || (view.job?.status !== "PENDING" && view.job?.status !== "RUNNING")) return;
@@ -103,7 +113,7 @@ export function ReportPanel({
   return (
     <section className="report-panel" aria-label="Legal research report">
       <p className="section-label">Research report</p>
-      <h2>{view.latestReport ? `Verified report v${view.latestReport.version}` : "Citation-grounded report"}</h2>
+      <h2>{view.latestReport ? `Research report v${view.latestReport.version}` : "Citation-grounded report"}</h2>
       {ready ? <p>Your persisted research evidence is ready for report generation.</p> : null}
       {missingEvidence ? <p>Report generation requires at least one persisted evidence passage. Retry research after loading the public corpus.</p> : null}
       {job ? (
@@ -148,10 +158,14 @@ export function ReportPanel({
           {pending ? "Retrying…" : "Retry report"}
         </button>
       ) : null}
-      {!readOnly && job?.status === "COMPLETED" && view.latestReport ? (
-        <button className="secondary-button" disabled={pending} onClick={() => void trigger("regenerate")}>
-          {pending ? "Queuing…" : "Generate a new version"}
-        </button>
+      {!readOnly && job?.status === "COMPLETED" && view.latestReport && !view.latestReport.stale && caseStatus === "REPORT_COMPLETE" ? (
+        <details className="report-version-options">
+          <summary>More report options</summary>
+          <p>Create another version using the current confirmed facts and research.</p>
+          <button className="secondary-button" disabled={pending} onClick={() => void trigger("regenerate")}>
+            {pending ? "Queuing…" : "Generate a new version"}
+          </button>
+        </details>
       ) : null}
     </section>
   );
