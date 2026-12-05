@@ -8,7 +8,7 @@ const stages = [
   { title: "Review the facts", icon: CheckCircle2, body: "Review the case summary and correct anything missing before research begins.", detail: "Your account, clearly organised", items: ["Review the captured timeline", "Keep unknown details explicit", "Confirm when the summary is accurate"] },
   { title: "Explore the sources", icon: Search, body: "Research searches the available Indian legal collection. Read the saved passages and see where they came from.", detail: "Evidence you can return to", items: ["Inspect selected legal sources", "Read the supporting passages", "Follow links to the original material"] },
   { title: "Take your report", icon: FileText, body: "Read the analysis, its citations and limitations. Download a PDF to discuss with a qualified lawyer.", detail: "Research that stays with your case", items: ["Read the source-cited analysis", "Understand gaps and limitations", "Download your saved report"] },
-];
+] as const;
 
 export function WorkflowShowcase() {
  const [active, setActive] = useState(0);
@@ -20,7 +20,7 @@ export function WorkflowShowcase() {
   const media = window.matchMedia("(prefers-reduced-motion: reduce)");
   const update = () => setReduced(media.matches);
   update(); media.addEventListener("change", update);
-  const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: .2 });
+  const observer = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? false), { threshold: .2 });
   if (root.current) observer.observe(root.current);
   return () => { media.removeEventListener("change", update); observer.disconnect(); };
  }, []);
@@ -31,7 +31,7 @@ export function WorkflowShowcase() {
   return () => window.clearInterval(timer);
  }, [moving]);
  const choose = (index: number) => { setActive(index); setPlaying(false); };
- const stage = stages[active];
+ const stage = stages[active] ?? stages[0];
  return <div className="ink-workflow animated-workflow" ref={root} data-moving={moving}>
    <div className="workflow-motion-toolbar"><span><span className="workflow-motion-dot" />An illustrated walkthrough</span><button type="button" onClick={() => setPlaying(!playing)} disabled={reduced} aria-label={playing ? "Pause walkthrough animation" : "Play walkthrough animation"}>{playing && !reduced ? <Pause size={14}/> : <Play size={14}/>} {reduced ? "Motion reduced" : playing ? "Pause" : "Play"}</button></div>
    <div className="ink-workflow-tabs" role="tablist" aria-label="How NyaayVaad works">
